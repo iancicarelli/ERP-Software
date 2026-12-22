@@ -10,6 +10,7 @@ import {
   nombreDelConstraint,
   PaginationParams,
   RawQuery,
+  variantesDeRut,
 } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrdenWriteDto } from './dto/orden.dto';
@@ -241,23 +242,11 @@ export class OrdenesService {
 }
 
 /**
- * Las formas en que el mismo RUT puede estar escrito en `clientes.rut`:
- * `"16204579-2"` y `"16.204.579-2"`, con el dígito verificador en mayúscula.
- *
- * No se inventan más variantes: alcanza con las dos que produce el frontend
- * (el formulario de cliente acepta las dos) y ambas entran por el índice único.
+ * `variantesDeRut` se mudó a `common/rut.ts` cuando la ingesta (D10) necesitó
+ * la misma normalización. Se re-exporta desde acá para no romper a quien la
+ * importe de su lugar de origen.
  */
-export function variantesDeRut(rut: string): string[] {
-  const limpio = rut.replace(/[.\s]/g, '').toUpperCase().trim();
-  if (limpio === '' || limpio === '-') return [];
-
-  const [cuerpo, dv] = limpio.split('-');
-  if (!dv || !/^\d+$/.test(cuerpo)) return [limpio];
-
-  const conPuntos = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-
-  return [limpio, `${conPuntos}-${dv}`];
-}
+export { variantesDeRut };
 
 /**
  * DTO → `data` de Prisma. Tres traducciones, las mismas de siempre:

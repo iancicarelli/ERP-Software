@@ -28,6 +28,19 @@ def login_default_icons() -> rx.Component:
                 spacing="5",
                 width="100%",
             ),
+
+            # La demo se agotó y el usuario nunca cerró sesión: sin este aviso,
+            # la pantalla de login aparece sola y sin explicación.
+            rx.cond(
+                AuthState.demo_expirado,
+                rx.callout(
+                    "La sesión de demostración terminó. Iniciá sesión para seguir usando la aplicación.",
+                    icon="clock",
+                    color_scheme="amber",
+                    size="1",
+                    width="100%",
+                ),
+            ),
             rx.vstack(
                 rx.text(
                     "Nombre de usuario",
@@ -78,6 +91,22 @@ def login_default_icons() -> rx.Component:
                 width="100%",
                 on_click=AuthState.do_login,
                 loading=AuthState.is_loading,
+            ),
+
+            # Solo mientras la demo siga disponible. Después del corte NO se
+            # ofrece: sería un botón para saltear el límite que se acaba de
+            # aplicar. Ver `AuthState.puede_entrar_sin_login`.
+            rx.cond(
+                AuthState.puede_entrar_sin_login,
+                rx.center(
+                    rx.link(
+                        "Entrar sin iniciar sesión",
+                        href="/",
+                        size="2",
+                        color_scheme="gray",
+                    ),
+                    width="100%",
+                ),
             ),
             spacing="6",
             width="100%",

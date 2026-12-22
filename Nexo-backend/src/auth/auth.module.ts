@@ -5,6 +5,7 @@ import { JwtModule } from '@nestjs/jwt';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { DemoSessionService } from './demo-session.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 /**
@@ -14,6 +15,10 @@ import { JwtAuthGuard } from './jwt-auth.guard';
  * Registra el `JwtAuthGuard` como `APP_GUARD`, o sea GLOBAL: con solo importar
  * este módulo en `AppModule`, todo lo que se agregue de acá en adelante nace
  * protegido. Las excepciones se marcan con `@Public()`.
+ *
+ * `DemoSessionService` va acá y no en un módulo aparte porque su único
+ * consumidor es el guard: es el estado que el guard necesita para el camino
+ * `AUTH_MODE=demo` (ver `demo-session.service.ts`).
  *
  * No se usa `@nestjs/passport`: la estrategia sería una sola (bearer JWT) y el
  * guard propio son 40 líneas que además permiten controlar exactamente qué
@@ -38,7 +43,11 @@ import { JwtAuthGuard } from './jwt-auth.guard';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, { provide: APP_GUARD, useClass: JwtAuthGuard }],
-  exports: [AuthService],
+  providers: [
+    AuthService,
+    DemoSessionService,
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+  ],
+  exports: [AuthService, DemoSessionService],
 })
 export class AuthModule {}

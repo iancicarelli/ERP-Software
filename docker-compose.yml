@@ -42,6 +42,17 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
       JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      # Default `strict`: olvidarse de la variable tiene que dejar la API
+      # cerrada, no abierta. `demo` la abre sin login con presupuesto acotado —
+      # y con NODE_ENV=production el backend se niega a arrancar en ese modo.
+      AUTH_MODE: ${AUTH_MODE:-strict}
+      DEMO_USERNAME: ${DEMO_USERNAME:-demo}
+      DEMO_SESSION_TTL_MINUTES: ${DEMO_SESSION_TTL_MINUTES:-15}
+      DEMO_SESSION_MAX_REQUESTS: ${DEMO_SESSION_MAX_REQUESTS:-300}
+      # Con qué zona horaria decide `/api/dashboard/stats/` qué día es "hoy".
+      # Las columnas que cuenta son días de calendario, así que con UTC las
+      # últimas horas de cada jornada chilena mostraban el día siguiente.
+      DASHBOARD_TIMEZONE: ${DASHBOARD_TIMEZONE:-America/Santiago}
       # La app no las lee: son para `docker compose exec backend npm run
       # prisma:seed`. Sin pasarlas, definir ADMIN_PASSWORD en el .env no
       # tendría ningún efecto al sembrar dentro del contenedor.
@@ -75,6 +86,11 @@ services:
     restart: unless-stopped
     environment:
       API_BASE_URL: ${API_BASE_URL:-http://backend:3001/api}
+      # Tiene que coincidir con el AUTH_MODE del backend: con `demo` el frontend
+      # deja entrar sin login y manda el header `X-Demo-Session`; con `strict`
+      # exige el token de siempre. Si el frontend dijera `demo` y el backend
+      # `strict`, la app cargaría y todas las pantallas saldrían vacías con 401.
+      AUTH_MODE: ${AUTH_MODE:-strict}
     ports:
       # UI — lo que abre el navegador
       - "${FRONTEND_PORT:-3000}:3000"

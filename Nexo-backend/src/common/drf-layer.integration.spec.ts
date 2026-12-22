@@ -181,5 +181,23 @@ describe('Capa DRF sobre HTTP', () => {
         detail: 'Error interno del servidor.',
       });
     });
+
+    // El body-parser tira un `http-errors`, no una `HttpException` de Nest: sin
+    // el mapeo del filtro caía en el 500 de arriba, y un 500 le dice al cliente
+    // "el servidor falló" cuando lo que pasó es que mandó un archivo enorme.
+    it('cuerpo más grande que el límite → 413 en castellano, no 500', async () => {
+      const enorme = 'x'.repeat(9 * 1024 * 1024);
+
+      const response = await fetch(`${baseUrl}/api/demo/`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ rut: enorme }),
+      });
+
+      expect(response.status).toBe(413);
+      expect(await response.json()).toEqual({
+        detail: 'El cuerpo de la solicitud es demasiado grande. Partilo en varios envíos.',
+      });
+    });
   });
 });

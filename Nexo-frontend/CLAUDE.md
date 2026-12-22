@@ -39,11 +39,21 @@ Configuration comes from the **root** `.env` (`Nexo/Nexo.py` calls `load_dotenv`
 
 ```
 API_BASE_URL=http://backend:3001/api      # inside compose; http://localhost:3001/api outside
+AUTH_MODE=demo                            # or `strict` — MUST match the backend's value
 ```
+
+(`DASHBOARD_TIMEZONE` is read by the backend only; this package no longer computes dates.)
 
 `config/settings.py` falls back to `http://localhost:8000/api` when unset — a leftover
 default from the old Django backend. If requests fail with connection errors, that fallback
 is usually why.
+
+`AUTH_MODE` (ROADMAP **D12**) decides whether the app requires a login. `strict` is the
+default and the historical behavior. `demo` lets anyone in without logging in — see
+*Demo mode* below. **The frontend and the backend read the same variable and it must have the
+same value in both**: if the frontend says `demo` and the backend says `strict`, the app loads
+and every screen renders empty, because each request comes back 401 with nothing explaining
+why.
 
 ## Architecture Overview
 
@@ -110,7 +120,7 @@ states/
 ├── cache/       cache_signal_state.py
 ├── filters/     filter_state.py         — sector/zona filter options
 ├── relations/   dropdown_state.py, client_dropdown_state.py, order_dropdown_state.py
-├── index/       index_state.py + 5 sub-states + dashboard_semaphore.py
+├── index/       index_state.py          — dashboard, un solo request (Fase 10)
 └── <entity>/    clients, service, work_orders, payments, transfers, addresses
 ```
 
@@ -152,6 +162,31 @@ unreadable — a fresh token returns without network, near-expiry/expired calls 
 directly. Signature validation belongs to the backend (enforced on every real request via
 `fetch_with_auth`'s 401 handling).
 
+### Demo mode (`AUTH_MODE=demo`)
+
+Lets someone use the app without logging in, and asks for a login after a while. **The backend
+participates** — this is not the frontend pretending to be authenticated (ROADMAP D12,
+`auth/demo-session.service.ts`).
+
+- `AuthState.demo_session_id` is a UUID generated once per browser and kept in `LocalStorage`.
+  `fetch_with_auth()` sends it as **`X-Demo-Session`** whenever there is no access token, and
+  the backend uses it to key that visitor's budget (**15 min / 300 requests**, whichever runs
+  out first). It cannot key on IP: Reflex calls the API server-side, so every browser reaches
+  the backend as the `frontend` container and they would all share one budget.
+- The two headers **are never sent together**. A valid Bearer needs no budget, and a broken one
+  must keep returning 401 — if it fell through to the anonymous session the request would
+  "work", the auto-refresh would never fire, and a logged-in user would silently start
+  browsing as a guest.
+- When the budget runs out the backend returns **401**. `fetch_with_auth()` does *not* try to
+  refresh (there is nothing to refresh) and returns the response; callers do what they already
+  did with a 401 — `logout()`, which sets `demo_expirado` and redirects to `/login`, where a
+  callout explains why the screen appeared.
+- `/login` offers an **"Entrar sin iniciar sesión"** link only while `puede_entrar_sin_login`
+  is true — i.e. never after the demo expired, since that would be a button to skip the limit
+  that just kicked in.
+- The sidebar reads `nombre_visible` / `rol_visible`, not `logged_in_user`: in demo mode nobody
+  is logged in and the avatar would render blank.
+
 ⚠️ **The 401-vs-403 contract.** `fetch_with_auth()` only triggers the auto-refresh on **401**.
 The backend's `JwtAuthGuard` therefore raises `UnauthorizedException` explicitly on every
 rejection path instead of returning `false` (which would make Nest emit 403). If a protected
@@ -185,7 +220,10 @@ frontend — see ROADMAP §3.3.
 ### Key Patterns
 
 - **Authentication guard**: Every protected page includes `AuthState.verify_token` in `on_load`.
-  `AUTH_BYPASS` in `login_state.py` must stay `False` — it exists only for offline UI work.
+  With `AUTH_MODE=demo` it no longer redirects to `/login` when there is no token — see
+  *Demo mode*. (`AUTH_BYPASS` is gone: it was a hardcoded boolean you had to remember to turn
+  off, and it only silenced the frontend redirect while the backend kept 401-ing every
+  request, so the app loaded with every screen empty.)
 - **Cache invalidation**: After any write (POST/PUT/DELETE), call
   `yield CacheSignalState.invalidate("/endpoint/")` so sibling table states reload on next access.
 - **Form fields**: `generate_auto_fields(DTOClass, exclude=[...], overrides={...})` in
@@ -206,22 +244,35 @@ frontend — see ROADMAP §3.3.
 
 ### Dashboard / Landing (`/`)
 
-`IndexState.load_stats()` fans out to 5 sub-states (`IndexClientState`, `IndexOrdersState`,
-`IndexServiceState`, `IndexPaymentState`, `IndexTransferState`). Each sub-state issues **one
-count request per metric** (`limit=1`, read `count`), throttled by a global
-`asyncio.Semaphore(10)` (`states/index/dashboard_semaphore.py`). This totals **~37 HTTP
-requests** for a cold dashboard load. (The semaphore was raised 5→10 as a temporary patch —
-the pool allows 20 — with a `# TODO: bajar a 1 cuando exista /dashboard/stats/`.)
+`IndexState.load_stats()` makes **one** request: `GET /api/dashboard/stats/`, which returns all
+37 metrics computed with `COUNT(*) FILTER (WHERE …)` — one pass per table (ROADMAP Fase 10,
+closed 2026-09-01).
 
-- Results are cached at **`ClassVar`** level with a 120s **stale-while-revalidate** TTL (stale
-  numbers paint instantly, then refresh in the background under a lock).
-- The cache is dropped when any tracked entity (`clientes`/`ordenes`/`servicios`/`pagos`/
-  `transferencias`) is mutated, via `CacheSignalState`.
-- ⚠️ This N+1 pattern is the app's main performance bottleneck. **ROADMAP Fase 10** replaces it
-  with a single `/api/dashboard/stats/` endpoint and collapses the 5 sub-states; the semaphore
-  goes back to 1 at that point.
-- Until Fase 8 lands, the payments / transfers tables are empty, so the dashboard numbers that
-  count over those two entities legitimately read 0. Clients, services and work orders are live.
+Before that it fanned out to 5 sub-states (`IndexClientState` and four siblings), each issuing
+one count request per metric (`limit=1`, read `count`) through a global `asyncio.Semaphore(10)`
+— **~37 HTTP requests** per cold load. Those files and `dashboard_semaphore.py` **are gone**;
+with a single request there is nothing to coordinate. Don't reintroduce a per-metric count.
+
+- The response is grouped: `{periodos, clientes, ordenes, servicios, pagos, transferencias}`.
+  `_apply_dashboard_stats()` maps it onto the flat state vars **explicitly, key by key** — if
+  the backend renames something, it should blow up there rather than leave a card silently at 0.
+- **Periods are computed by the backend**, not here, and come back in `periodos` as
+  `{desde, hasta}` with the upper bound **exclusive**. The five sub-states used to each compute
+  their own calendar math and had already drifted apart (payments' "Este Mes" and transfers'
+  "Este Mes" were different windows). The backend also uses the business timezone
+  (`DASHBOARD_TIMEZONE`, default `America/Santiago`) instead of the container's UTC.
+- Results are still cached at **`ClassVar`** level with a 120s **stale-while-revalidate** TTL
+  (stale numbers paint instantly, then refresh in the background under a lock). The cache stays
+  on this side because this is where invalidation lives: `CacheSignalState` drops it when any
+  of `clientes`/`ordenes`/`servicios`/`pagos`/`transferencias` is mutated.
+- A failed fetch returns `None` and **does not** overwrite or cache anything — better a
+  two-minute-old number than a grid of zeros. (This replaced an older heuristic that treated
+  "all 37 metrics are 0" as a failure, which punished a legitimately empty database.)
+- Adding a plan to the `elementos` catalog does **not** add it to the dashboard: the eight
+  plans the panel breaks out are a presentation list, now in `PLANES_DEL_PANEL`
+  (`dashboard.service.ts`). Same as before, only the list moved to the other side.
+- All five entities are live since Fase 8; payments and transfers read from seeded rows and can
+  also be loaded through the ingest endpoints (`Nexo-backend/FORMATO_INGESTA.md`).
 
 ### Filter Options — `FilterState`
 
@@ -298,20 +349,27 @@ EXAMPLE_FILTER_CONFIG = {
 Entries with `options_source` pull their options at runtime from `FilterState` instead of
 listing them inline. The only valid sources are `"sector"` and `"zona"` (see D3 above).
 
-⚠️ **Two order filters are wired to the wrong catalog** (ROADMAP risk **R9**, found while
-building Fase 7). In `config/order/order_filter_config.py`:
+✅ **Two order filters used to be wired to the wrong catalog** (ROADMAP risk **R9**) — fixed
+2026-09-01. `config/order/order_filter_config.py` showed a *client's* cancellation reasons in
+the "Causa" filter (zero overlap with `causas_orden`, so every selection returned 0 rows) and
+UPPERCASE `ELEMENTOS` in "Servicio".
 
-| Filter | `options` it shows | Table the backend filters | Overlap |
-|--------|--------------------|---------------------------|---------|
-| `causa_causa` | `CAUSAS_BAJA` — a *client's* cancellation reasons | `causas_orden` | **none** |
-| `servicio_servicio` | `ELEMENTOS` — UPPERCASE | `servicios_orden` — Capitalized | partial |
+It now imports from `config/utils/orders/`:
 
-The backend declares both as `icontains`, which rescues the casing mismatch, but no amount of
-case-insensitivity fixes `causa_causa`: they are two different catalogs. The fix belongs here —
-point those `options` at `/causas-ordenes/` and `/servicios-ordenes/`, which exist since Fase 4a
-and are already loaded by `OrderDropdownState` — and is blocked on a business question: which
-list of causes operations actually uses. Do not "fix" it by editing the static list without
-asking.
+```python
+from ..utils.orders.causas_orders_config import CAUSAS
+from ..utils.orders.elementos_orders_config import ELEMENTOS
+```
+
+Those two modules are the **literal source of the backend's seed** (`prisma/seeds/catalogos.ts`
+says so in its comments), so the labels match character for character and the backend went back
+to exact equality. That also fixed a second bug the `icontains` mitigation had introduced:
+picking "Plan Duo Clasico" used to drag in "Plan Duo Clasico + Anexo" as well.
+
+⚠️ When editing an order filter, take the catalog from `config/utils/orders/` — **not** from
+`config/utils/`, which holds the *client* catalogs. Same names (`ELEMENTOS`), different lists.
+Whether those nine causes are the ones operations actually uses is still an open business
+question (ROADMAP §8.8), but the answer changes the *catalog*, not the filter.
 
 **Which types wait for confirmation** is controlled by `get_wait_types()` in the concrete
 table state. Default wait types: `["search", "number"]`. Override in the subclass to change
@@ -365,10 +423,15 @@ Each subclass declares a **module-level** `BULK_URL` constant (e.g.
   current filters", resolved server-side via the entity's `all-ids/` endpoint.
 - Any per-row toggle (`toggle_selection`, `add_page`, `remove_page`) **clears
   `select_all_mode`** — a mixed state would silently act on rows the user cannot see.
-- ⚠️ `all-ids/` is unbounded today; with a large table it can return tens of thousands of ids
-  (ROADMAP risk R7). The backend is expected to grow a hard cap.
-- The bulk endpoints themselves are **ROADMAP Fase 9** — not implemented yet. CSV export reads
-  the filename out of the `Content-Disposition` header, so that header is part of the contract.
+- `all-ids/` is deliberately unbounded (there the cost is a `SELECT id`), but `bulk-action`
+  caps the selection at **10.000 ids** and rejects more with a 400 on `selected_ids`
+  (ROADMAP R7, closed in Fase 9).
+- The bulk endpoints are **implemented** (Fase 9). CSV export reads the filename out of the
+  `Content-Disposition` header, so that header is part of the contract.
+- The two transfer actions, `generar_voucher` / `eliminar_voucher`, work but emit a
+  **simulated** document: the folio is minted by the backend with a `SIM-` prefix because
+  there is no external billing integration (ROADMAP R2/D11). Do not present those numbers as
+  real tax documents.
 
 ---
 

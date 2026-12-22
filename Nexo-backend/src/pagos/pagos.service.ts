@@ -3,11 +3,19 @@ import { Readable } from 'node:stream';
 import { Injectable } from '@nestjs/common';
 
 import {
+  clienteIdDeRut,
   csvComoStream,
+  fecha,
+  fechaOpcional,
   FilterEngine,
+  ImportPagoDto,
   lotesOrdenados,
+  mapaDeClientesPorRut,
   PaginationParams,
+  porClaveNatural,
   RawQuery,
+  ResultadoImport,
+  texto,
 } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import { COLUMNAS_CSV_PAGOS } from './pagos.csv';
@@ -23,9 +31,14 @@ import { PAGO_INCLUDE, serializarPago } from './pagos.serializer';
  * —`states/payments/` son un table state y un actions state, nada más—, así
  * que un endpoint de escritura no tendría quién lo llame.
  *
- * De dónde salen los pagos en producción sigue abierto (R3): la ingesta desde
- * el sistema externo va como entregable aparte, en cuanto se conozca el
- * formato. Hasta entonces los datos son los del seed de desarrollo.
+ * De dónde salen los pagos en producción sigue abierto (R3), pero **ya no
+ * bloquea**: como el formato del proveedor no se conoce, se definió uno propio
+ * y `POST /api/pagos/import/` lo consume (`common/import/import.dto.ts` y
+ * `FORMATO_INGESTA.md`). Conectar el sistema externo pasa a ser escribir un
+ * traductor a ese formato, no diseñar la ingesta entera.
+ *
+ * Sigue sin haber alta ni edición **por pantalla**: importar no es lo mismo que
+ * dar de alta a mano, y el frontend sigue sin tener formulario de pago.
  * ============================================================================
  */
 @Injectable()
@@ -33,6 +46,98 @@ export class PagosService {
   private readonly engine = new FilterEngine(PAGO_FILTERS);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * `POST /api/pagos/import/` — ingesta idempotente (D10).
+   *
+   * Reimportar el mismo archivo **actualiza** las filas en vez de duplicarlas:
+   * la clave natural es `(document_type, folio_number)` y el upsert va contra
+   * el índice único que agregó la migración `ingesta_claves_naturales`. Eso es
+   * lo que permite reintentar una ingesta que se cortó por la mitad sin tener
+   * que averiguar hasta dónde había llegado.
+   *
+   * Todo el lote va en **una** transacción: media ingesta aplicada es peor que
+   * ninguna, porque nadie sabría desde qué fila retomar.
+   */
+  async importar(recibidos: ImportPagoDto[]): Promise<ResultadoImport> {
+    const items = porClaveNatural(recibidos, claveDePago);
+
+    // Una sola query para todos los RUT del lote — ver `common/rut.ts`.
+    const porRut = await mapaDeClientesPorRut(
+      (ruts) =>
+        this.prisma.cliente.findMany({
+          where: { rut: { in: ruts } },
+          select: { id: true, rut: true },
+        }),
+      items.map((item) => item.cliente_rut),
+    );
+
+    // Las claves que YA existen, en una query: con eso se sabe cuántas se
+    // crearon y cuántas se actualizaron sin preguntarle fila por fila a la base
+    // ni confiar en el resultado del upsert, que no lo distingue.
+    const existentes = await this.prisma.pago.findMany({
+      where: {
+        OR: items.map(({ document_type, folio_number }) => ({
+          document_type,
+          folio_number,
+        })),
+      },
+      select: { document_type: true, folio_number: true },
+    });
+    const yaEstaban = new Set(existentes.map(claveDePago));
+
+    let sinCliente = 0;
+
+    await this.prisma.$transaction(
+      items.map((item) => {
+        const cliente_id = clienteIdDeRut(porRut, item.cliente_rut);
+        if (cliente_id === null) sinCliente += 1;
+
+        const datos = {
+          cliente_id,
+          cliente_rut: texto(item.cliente_rut),
+          date: fecha(item.date),
+          credit: item.credit,
+          entry_date: fechaOpcional(item.entry_date),
+          entry_user: texto(item.entry_user),
+          expiration_date: fechaOpcional(item.expiration_date),
+          voucher_rut: texto(item.voucher_rut),
+          voucher_type: texto(item.voucher_type),
+          voucher_number: item.voucher_number ?? null,
+          fiscal_year: item.fiscal_year ?? null,
+        };
+
+        return this.prisma.pago.upsert({
+          where: {
+            document_type_folio_number: {
+              document_type: item.document_type,
+              folio_number: item.folio_number,
+            },
+          },
+          create: {
+            document_type: item.document_type,
+            folio_number: item.folio_number,
+            ...datos,
+          },
+          // La clave natural no se toca en el update: es por lo que se encontró
+          // la fila.
+          update: datos,
+        });
+      }),
+    );
+
+    const actualizados = items.filter((item) => yaEstaban.has(claveDePago(item))).length;
+
+    return {
+      // `recibidos` cuenta lo que mandó el cliente, antes de deduplicar: si el
+      // archivo traía la misma clave dos veces, el número no cierra con
+      // creados + actualizados y eso es exactamente la señal que se quiere ver.
+      recibidos: recibidos.length,
+      creados: items.length - actualizados,
+      actualizados,
+      sin_cliente: sinCliente,
+    };
+  }
 
   /**
    * Listado paginado. El `orderBy` no es cosmético: sin un orden total,
@@ -138,4 +243,18 @@ export class PagosService {
       ),
     );
   }
+}
+
+/**
+ * `(document_type, folio_number)` como una sola string comparable.
+ *
+ * El separador es `\u0000` y no un guion o un `|` porque es el único carácter
+ * que no puede aparecer en un `VarChar` de Postgres: con cualquier otro,
+ * `("BOLETA-A", "1")` y `("BOLETA", "A-1")` colisionarían.
+ */
+function claveDePago(pago: {
+  document_type: string | null;
+  folio_number: string | null;
+}): string {
+  return `${pago.document_type}\u0000${pago.folio_number}`;
 }

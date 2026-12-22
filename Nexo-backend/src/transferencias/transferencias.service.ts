@@ -1,7 +1,19 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { FilterEngine, nombreDelConstraint, PaginationParams, RawQuery } from '../common';
+import {
+  clienteIdDeRut,
+  fecha,
+  FilterEngine,
+  ImportTransferenciaDto,
+  mapaDeClientesPorRut,
+  nombreDelConstraint,
+  PaginationParams,
+  porClaveNatural,
+  RawQuery,
+  ResultadoImport,
+  texto,
+} from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AsignarClienteDto } from './dto/transferencia.dto';
 import { TRANSFERENCIA_FILTERS } from './transferencias.filters';
@@ -9,14 +21,22 @@ import {
   serializarTransferencia,
   TRANSFERENCIA_INCLUDE,
 } from './transferencias.serializer';
+import {
+  respuestaEliminar,
+  respuestaGenerar,
+  simularVoucher,
+} from './transferencias.voucher';
 
 /**
  * ============================================================================
  * Transferencias — Fase 8
  * ----------------------------------------------------------------------------
  * Como pagos, es una entidad de conciliación: los datos llegan del banco, no de
- * un formulario. La diferencia es que acá SÍ hay un write, uno solo: asignar el
- * cliente al que corresponde una transferencia suelta.
+ * un formulario. La diferencia es que acá SÍ hay un write desde la pantalla,
+ * uno solo: asignar el cliente al que corresponde una transferencia suelta.
+ *
+ * La ingesta (D10) entra por `POST /api/transferencias/import/` con el formato
+ * de `FORMATO_INGESTA.md`, idempotente por `codigo_transferencia`.
  * ============================================================================
  */
 @Injectable()
@@ -89,6 +109,138 @@ export class TransferenciasService {
     } catch (error) {
       throw traducirErrorDePrisma(error);
     }
+  }
+
+  /**
+   * `POST /api/transferencias/import/` — ingesta idempotente (D10).
+   *
+   * Mismo diseño que `PagosService.importar()`: clave natural
+   * (`codigo_transferencia`), una query para resolver todos los RUT del lote,
+   * y todo el archivo en una sola transacción.
+   *
+   * `voucher_generado` **no se toca ni al crear ni al actualizar**: es de
+   * `generar_voucher` (`transferencias.voucher.ts`). Si una reimportación lo
+   * pisara, el folio de una transferencia ya facturada desaparecería porque
+   * alguien volvió a subir el archivo del banco.
+   */
+  async importar(recibidas: ImportTransferenciaDto[]): Promise<ResultadoImport> {
+    const items = porClaveNatural(recibidas, (item) => item.codigo_transferencia);
+
+    const porRut = await mapaDeClientesPorRut(
+      (ruts) =>
+        this.prisma.cliente.findMany({
+          where: { rut: { in: ruts } },
+          select: { id: true, rut: true },
+        }),
+      items.map((item) => item.cliente_rut ?? item.rut_transferencia),
+    );
+
+    const existentes = await this.prisma.transferencia.findMany({
+      where: {
+        codigo_transferencia: { in: items.map((item) => item.codigo_transferencia) },
+      },
+      select: { codigo_transferencia: true },
+    });
+    const yaEstaban = new Set(existentes.map((fila) => fila.codigo_transferencia));
+
+    let sinCliente = 0;
+
+    await this.prisma.$transaction(
+      items.map((item) => {
+        // Se prueba primero `cliente_rut` y después `rut_transferencia`: el
+        // banco informa el RUT de quien transfirió, que en la enorme mayoría de
+        // los casos ES el cliente. Aprovecharlo evita dejar para asignación
+        // manual filas que se resuelven solas.
+        const cliente_id = clienteIdDeRut(
+          porRut,
+          item.cliente_rut ?? item.rut_transferencia,
+        );
+        if (cliente_id === null) sinCliente += 1;
+
+        const datos = {
+          cliente_id,
+          fecha: fecha(item.fecha),
+          monto: item.monto,
+          rut_transferencia: texto(item.rut_transferencia),
+          nombre: texto(item.nombre),
+          banco_origen: texto(item.banco_origen),
+          cuenta_destino: texto(item.cuenta_destino),
+          estado: texto(item.estado),
+        };
+
+        return this.prisma.transferencia.upsert({
+          where: { codigo_transferencia: item.codigo_transferencia },
+          create: { codigo_transferencia: item.codigo_transferencia, ...datos },
+          update: datos,
+        });
+      }),
+    );
+
+    const actualizados = items.filter((item) =>
+      yaEstaban.has(item.codigo_transferencia),
+    ).length;
+
+    return {
+      recibidos: recibidas.length,
+      creados: items.length - actualizados,
+      actualizados,
+      sin_cliente: sinCliente,
+    };
+  }
+
+  /**
+   * `generar_voucher` — folio SIMULADO, ver `transferencias.voucher.ts`.
+   *
+   * Es idempotente: el folio se deriva del id, así que volver a generarlo sobre
+   * una transferencia que ya lo tiene devuelve el mismo número y solo cambia el
+   * `message`. Sin eso, un doble click emitiría "dos documentos" con folios
+   * distintos para la misma transferencia.
+   */
+  async generarVoucher(id: number): Promise<Record<string, unknown>> {
+    const transferencia = await this.prisma.transferencia.findUnique({
+      where: { id },
+      select: { id: true, fecha: true, monto: true, voucher_generado: true },
+    });
+
+    if (!transferencia) throw new NotFoundException('No encontrado.');
+
+    const voucher = simularVoucher(transferencia);
+    const yaExistia = transferencia.voucher_generado === voucher.folio;
+
+    if (!yaExistia) {
+      await this.prisma.transferencia.update({
+        where: { id },
+        data: { voucher_generado: voucher.folio },
+      });
+    }
+
+    return respuestaGenerar(voucher, yaExistia);
+  }
+
+  /**
+   * `eliminar_voucher` — borra el folio y nada más.
+   *
+   * Sobre una transferencia sin voucher no es un error: devuelve 200 con
+   * `result: "Sin cambios"`. El botón está en una tabla con selección múltiple
+   * y equivocarse de fila es normal; fallar con un 400 obligaría al usuario a
+   * adivinar cuál de las filas no tenía folio.
+   */
+  async eliminarVoucher(id: number): Promise<Record<string, unknown>> {
+    const transferencia = await this.prisma.transferencia.findUnique({
+      where: { id },
+      select: { voucher_generado: true },
+    });
+
+    if (!transferencia) throw new NotFoundException('No encontrado.');
+
+    if (transferencia.voucher_generado) {
+      await this.prisma.transferencia.update({
+        where: { id },
+        data: { voucher_generado: null },
+      });
+    }
+
+    return respuestaEliminar(transferencia.voucher_generado);
   }
 
   private async existeOFalla(id: number): Promise<void> {

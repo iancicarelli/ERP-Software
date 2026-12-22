@@ -1,7 +1,23 @@
+# ⚠️ Los catálogos de ESTE archivo son los de ÓRDENES, no los de clientes.
+#
+# Cierre de R9 (2026-09-01). Hasta acá los filtros "Causa" y "Servicio" se
+# poblaban con `causas_baja_config` y `elementos_elementos_config`, que son
+# catálogos de CLIENTE:
+#
+#   · "Causa" ofrecía las causas de baja de un cliente ("Por morosidad",
+#     "Cambio de empresa"…) pero filtra contra `causas_orden` ("Falta de poste",
+#     "NAP saturado"…). Solapamiento CERO: cualquier selección devolvía 0 filas.
+#   · "Servicio" ofrecía `ELEMENTOS` en MAYÚSCULAS y filtra contra
+#     `servicios_orden`, que está capitalizado distinto.
+#
+# Los dos módulos de `utils/orders/` son la fuente literal del seed del backend
+# (`prisma/seeds/catalogos.ts` lo dice en sus comentarios), así que las
+# etiquetas calzan carácter por carácter con lo que hay en la base y el backend
+# pudo volver a igualdad exacta (`ordenes.filters.ts`).
 from ..utils.vendedores_config import VENDEDORES
-from ..utils.elementos_elementos_config import ELEMENTOS
 from ..utils.estado_config import ESTADO
-from ..utils.causas_baja_config import CAUSAS_BAJA
+from ..utils.orders.causas_orders_config import CAUSAS
+from ..utils.orders.elementos_orders_config import ELEMENTOS
 
 ORDER_FILTER_CONFIG = {
         "search": {
@@ -193,7 +209,7 @@ ORDER_FILTER_CONFIG = {
             "label": "Causa",
             "type": "list",
             "group": "Causa",
-            "options": CAUSAS_BAJA,
+            "options": CAUSAS,
         },
         "servicio_servicio": {
             "label": "Servicio",

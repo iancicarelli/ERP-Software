@@ -132,10 +132,24 @@ const ORDEN = {
   ],
 };
 
+/**
+ * Transferencia con la que trabajan los tests de voucher. `fecha` e `id` son
+ * los que determinan el folio simulado: 2026 + (100_000 + 3) → `SIM-2026-100003`.
+ */
+const TRANSFERENCIA = {
+  id: 3,
+  fecha: new Date('2026-08-14T00:00:00.000Z'),
+  monto: 24990,
+  voucher_generado: null as string | null,
+};
+
 /** Qué devuelven los `findMany`; cada test lo ajusta si necesita otra cosa. */
 let clientes: unknown[] = [CLIENTE];
 let pagos: unknown[] = [PAGO];
 let ordenes: unknown[] = [ORDEN];
+let transferencia: typeof TRANSFERENCIA | null = { ...TRANSFERENCIA };
+/** Lo que le llegó al último `transferencia.update` — así se ve qué se persistió. */
+let ultimoUpdateDeTransferencia: Record<string, unknown> | null = null;
 
 interface ArgsFindMany {
   where?: { id?: { in?: number[] } };
@@ -171,6 +185,13 @@ const prismaFalso = {
   },
   ordenTrabajo: {
     findMany: (args: ArgsFindMany) => responder(args, ordenes),
+  },
+  transferencia: {
+    findUnique: () => Promise.resolve(transferencia),
+    update: (args: { data: Record<string, unknown> }) => {
+      ultimoUpdateDeTransferencia = args.data;
+      return Promise.resolve({ ...transferencia, ...args.data });
+    },
   },
   $transaction: (arg: unknown) =>
     Array.isArray(arg) ? Promise.all(arg) : (arg as (tx: unknown) => Promise<unknown>)(prismaFalso),
@@ -218,6 +239,8 @@ describe('bulk-action sobre HTTP', () => {
     clientes = [CLIENTE];
     pagos = [PAGO];
     ordenes = [ORDEN];
+    transferencia = { ...TRANSFERENCIA };
+    ultimoUpdateDeTransferencia = null;
   });
 
   const ejecutar = (
@@ -450,18 +473,87 @@ describe('bulk-action sobre HTTP', () => {
 
   // ── Transferencias ────────────────────────────────────────────────────────
 
-  describe('transferencias', () => {
-    it.each(['generar_voucher', 'eliminar_voucher'])(
-      '`%s` responde 501: falta la integración externa (R2)',
-      async (action) => {
-        const respuesta = await ejecutar('transferencias', action, [3]);
+  describe('transferencias — vouchers simulados', () => {
+    it('`generar_voucher` devuelve el contrato completo del diálogo', async () => {
+      const respuesta = await ejecutar('transferencias', 'generar_voucher', [3]);
 
-        expect(respuesta.status).toBe(501);
-        expect((await json(respuesta)).detail).toContain('facturación');
+      expect(respuesta.status).toBe(200);
+      // Las claves y sus tipos los fija `TransferActionsState` (ROADMAP §3.9):
+      // los tres numéricos se pintan con `.to_string()` sobre un `int`.
+      expect(await json(respuesta)).toEqual({
+        message: expect.stringContaining('SIM-2026-100003'),
+        pay_document_successful: 'Sí (simulado)',
+        pay_document_voucher: 100003,
+        document_type: 'BOLETA (SIMULADO)',
+        document_number: 100003,
+        document_expiration: '2026-09-13',
+        document_amount: 24990,
+        elementos_seleccionados: 1,
+      });
+    });
+
+    it('persiste el folio con el prefijo `SIM-` y nada más', async () => {
+      await ejecutar('transferencias', 'generar_voucher', [3]);
+
+      // Solo `voucher_generado`: `documento_pagado` y compañía llegan de la
+      // conciliación bancaria y no le pertenecen a esta acción.
+      expect(ultimoUpdateDeTransferencia).toEqual({
+        voucher_generado: 'SIM-2026-100003',
+      });
+    });
+
+    it('regenerar sobre una transferencia que ya tiene el folio no escribe de nuevo', async () => {
+      transferencia = { ...TRANSFERENCIA, voucher_generado: 'SIM-2026-100003' };
+
+      const respuesta = await ejecutar('transferencias', 'generar_voucher', [3]);
+
+      expect(respuesta.status).toBe(200);
+      expect(ultimoUpdateDeTransferencia).toBeNull();
+      expect((await json(respuesta)).message).toContain('ya tenía');
+    });
+
+    it('`eliminar_voucher` borra el folio', async () => {
+      transferencia = { ...TRANSFERENCIA, voucher_generado: 'SIM-2026-100003' };
+
+      const respuesta = await ejecutar('transferencias', 'eliminar_voucher', [3]);
+
+      expect(respuesta.status).toBe(200);
+      expect(ultimoUpdateDeTransferencia).toEqual({ voucher_generado: null });
+      expect(await json(respuesta)).toMatchObject({
+        result: 'Eliminado',
+        elementos_seleccionados: 1,
+      });
+    });
+
+    it('`eliminar_voucher` sobre una sin folio es 200 con "Sin cambios"', async () => {
+      const respuesta = await ejecutar('transferencias', 'eliminar_voucher', [3]);
+
+      expect(respuesta.status).toBe(200);
+      expect(ultimoUpdateDeTransferencia).toBeNull();
+      expect((await json(respuesta)).result).toBe('Sin cambios');
+    });
+
+    it('404 cuando la transferencia no existe', async () => {
+      transferencia = null;
+
+      const respuesta = await ejecutar('transferencias', 'generar_voucher', [999]);
+
+      expect(respuesta.status).toBe(404);
+    });
+
+    // El frontend ya exige un solo id, pero el backend no puede confiar en eso:
+    // procesar solo el primero emitiría un documento a espaldas del usuario.
+    it.each(['generar_voucher', 'eliminar_voucher'])(
+      '`%s` con más de un id → 400 por campo',
+      async (action) => {
+        const respuesta = await ejecutar('transferencias', action, [3, 4]);
+
+        expect(respuesta.status).toBe(400);
+        expect(String((await json(respuesta)).selected_ids)).toContain('una sola');
       },
     );
 
-    it('una acción desconocida sigue siendo un 400, no un 501', async () => {
+    it('una acción desconocida sigue siendo un 400', async () => {
       const respuesta = await ejecutar('transferencias', 'exportar_todo', [3]);
 
       expect(respuesta.status).toBe(400);

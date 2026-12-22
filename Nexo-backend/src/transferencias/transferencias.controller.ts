@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -13,9 +14,9 @@ import {
 } from '@nestjs/common';
 
 import {
-  accionNoImplementada,
   accionNoSoportada,
   BulkActionDto,
+  ImportTransferenciasDto,
   paginated,
   Pagination,
   PaginationParams,
@@ -32,7 +33,8 @@ import { TransferenciasService } from './transferencias.service';
  * |------|--------|--------|---------------|
  * | `/transferencias/` | GET | 200 | `TransferTableState`, `IndexTransferState` |
  * | `/transferencias/all-ids/` | GET | 200 | selección masiva |
- * | `/transferencias/bulk-action/` | POST | **501** | vouchers — bloqueado por R2 |
+ * | `/transferencias/bulk-action/` | POST | 200 | vouchers simulados (`TransferActionsState`) |
+ * | `/transferencias/import/` | POST | 200 | ingesta (D10) — nadie del frontend |
  * | `/transferencias/{id}/` | PATCH | 200 | `TransferAssignClientState.save_assignment()` |
  * | `/transferencias/{id}/` | PUT | 200 | mismo handler — ver abajo |
  *
@@ -47,10 +49,10 @@ import { TransferenciasService } from './transferencias.service';
  * para no romper el contrato documentado; cuando se corrija el ROADMAP se borra
  * el decorador y nada más.
  *
- * `bulk-action` existe desde la Fase 9 pero **no hace nada todavía**: sus dos
- * únicas acciones son `generar_voucher` y `eliminar_voucher`, y las dos siguen
- * bloqueadas por R2 — nadie documentó el sistema externo de facturación
- * (probablemente Defontana). Ver el handler más abajo.
+ * `bulk-action` tiene dos acciones, `generar_voucher` y `eliminar_voucher`, y
+ * las dos **simulan** el documento: no hay sistema externo de facturación que
+ * llamar (R2). Los folios salen marcados con `SIM-` para que nadie los confunda
+ * con un documento tributario real — ver `transferencias.voucher.ts`.
  *
  * ⚠️ `all-ids` va ANTES que `:id`: si no, Nest intentaría parsear "all-ids"
  * como entero. Hoy no colisiona —`:id` solo tiene PATCH/PUT— pero el orden se
@@ -74,32 +76,39 @@ export class TransferenciasController {
   }
 
   /**
+   * `POST /api/transferencias/import/` — ingesta idempotente (D10).
+   *
+   * Ver la nota gemela en `pagos.controller.ts`: mismo formato, mismo 200,
+   * misma respuesta de resumen. Va **antes** que `:id` por la razón de siempre
+   * (si no, Nest intentaría parsear "import" como entero).
+   */
+  @Post('import')
+  @HttpCode(HttpStatus.OK)
+  importar(@Body() dto: ImportTransferenciasDto) {
+    return this.transferencias.importar(dto.items);
+  }
+
+  /**
    * `POST /api/transferencias/bulk-action/` — ROADMAP §3.9.
    *
-   * **Devuelve 501 en las dos acciones que declara el contrato.** No es un
-   * olvido: `generar_voucher` y `eliminar_voucher` emiten y anulan documentos
-   * tributarios contra un sistema externo del que no se conoce ni la API ni las
-   * credenciales (R2). Todo lo que se podría escribir hoy sería una simulación
-   * que devuelve números de voucher inventados — y en facturación, un número
-   * inventado que el usuario cree real es peor que un error.
+   * Las dos acciones producen documentos **simulados**: no existe la
+   * integración con el sistema externo de facturación (R2), así que el folio lo
+   * inventa el backend con un prefijo `SIM-` que lo delata en la base, en la
+   * tabla, en el CSV y en el diálogo. La justificación completa está en
+   * `transferencias.voucher.ts`.
    *
-   * La ruta existe igual, en vez de dejar que caiga en el 404 del router, por
-   * dos motivos: el 501 dice "esto está previsto y todavía no está" en vez de
-   * "esta URL no existe", y el `detail` queda en los logs del backend cuando
-   * alguien pruebe el botón y se pregunte por qué no pasa nada.
-   *
-   * Qué falta para implementarlas: contrato de la API externa, credenciales, y
-   * qué se persiste de la respuesta (hoy no hay columnas de voucher en
-   * `transferencias`).
+   * El día que exista la API externa, esta ruta no cambia de forma: cambia de
+   * dónde sale el folio.
    */
   @Post('bulk-action')
   @HttpCode(HttpStatus.OK)
-  bulkAction(@Body() dto: BulkActionDto): never {
-    if (dto.action === 'generar_voucher' || dto.action === 'eliminar_voucher') {
-      throw accionNoImplementada(
-        dto.action,
-        'falta definir la integración con el sistema externo de facturación.',
-      );
+  async bulkAction(@Body() dto: BulkActionDto): Promise<Record<string, unknown>> {
+    if (dto.action === 'generar_voucher') {
+      return this.transferencias.generarVoucher(unSoloId(dto));
+    }
+
+    if (dto.action === 'eliminar_voucher') {
+      return this.transferencias.eliminarVoucher(unSoloId(dto));
     }
 
     throw accionNoSoportada(dto.action);
@@ -129,4 +138,26 @@ export class TransferenciasController {
   ) {
     return this.transferencias.asignarCliente(id, dto);
   }
+}
+
+/**
+ * Las dos acciones de voucher operan sobre **una** transferencia (ROADMAP §3.9)
+ * y el frontend ya lo exige antes de llamar ("Seleccioná exactamente un
+ * registro"). Se vuelve a validar acá porque el backend no puede confiar en esa
+ * comprobación: con dos ids seleccionados, procesar solo el primero emitiría un
+ * documento a espaldas del usuario y le diría que salió todo bien.
+ *
+ * 400 por campo, como el resto de los errores de cuerpo de la capa DRF.
+ */
+function unSoloId(dto: BulkActionDto): number {
+  if (dto.selected_ids.length !== 1) {
+    throw new BadRequestException({
+      selected_ids: [
+        'Esta acción procesa una sola transferencia por vez. ' +
+          `Seleccionaste ${dto.selected_ids.length}.`,
+      ],
+    });
+  }
+
+  return dto.selected_ids[0];
 }

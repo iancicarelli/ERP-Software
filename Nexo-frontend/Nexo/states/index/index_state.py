@@ -1,14 +1,38 @@
 import asyncio
 import time
 from typing import Any, ClassVar
+
+from ...config.settings import API_BASE_URL
 from ...states.api.api_state import APIState
 from ...states.cache.cache_signal_state import CacheSignalState
-from .index_client_state import IndexClientState
-from .index_order_state import IndexOrdersState
-from .index_service_state import IndexServiceState
-from .index_payment_state import IndexPaymentState
-from .index_transfer_state import IndexTransferState
 
+
+# ============================================================================
+# Dashboard — Fase 10
+# ----------------------------------------------------------------------------
+# Antes de esta fase, cargar el dashboard eran **~37 requests HTTP**: cinco
+# sub-states (`index_client_state.py` y sus cuatro hermanos) que pedían un
+# listado con `?limit=1` por cada número solo para leerle el `count`, todos
+# estrangulados por un `asyncio.Semaphore(10)` que ya había sido subido de 5 a
+# 10 como parche.
+#
+# Ahora es **uno**: `GET /api/dashboard/stats/` devuelve las 37 métricas
+# calculadas con `COUNT(*) FILTER (WHERE …)` — una sola pasada por tabla del
+# lado de Postgres. Con eso desaparecieron los cinco sub-states y el semáforo,
+# que no tenían nada que coordinar.
+#
+# Lo que NO se movió al backend es este cache: sigue acá porque acá está lo que
+# lo invalida (`CacheSignalState` sabe cuándo el usuario mutó un cliente o una
+# orden). Un segundo cache en el backend agregaría una segunda opinión sobre
+# cuán viejo es un número.
+#
+# Los períodos ("mes actual", "esta semana") tampoco se calculan más acá: los
+# decide el backend con la zona horaria del negocio y vienen en la respuesta.
+# Ver `dashboard.periodos.ts` — cinco copias de la misma aritmética de
+# calendario ya habían divergido entre sí.
+# ============================================================================
+
+STATS_URL = f"{API_BASE_URL}/dashboard/stats/"
 
 CACHE_TTL_SECONDS = 120
 
@@ -18,7 +42,7 @@ TRACKED_SIGNAL_KEYS = ("clientes", "ordenes", "servicios", "pagos", "transferenc
 
 
 class IndexState(APIState):
-    _cache_data: ClassVar[dict[str, dict[str, Any]] | None] = None
+    _cache_data: ClassVar[dict[str, Any] | None] = None
     _cache_timestamp: ClassVar[float] = 0.0
     _cache_ttl: ClassVar[int] = CACHE_TTL_SECONDS
     _cache_lock: ClassVar[asyncio.Lock | None] = None
@@ -33,6 +57,12 @@ class IndexState(APIState):
     clientes_creados_mes_anterior: int = 0
     clientes_morosos_mes_anterior: int = 0
     clientes_bajas_mes_anterior: int = 0
+
+    # Límites de los períodos que cubren los números de arriba. No los pinta
+    # ninguna tarjeta hoy: están para que se pueda armar el link "ver estos
+    # clientes" contra el listado, que acepta exactamente estos parámetros.
+    # Antes los calculaba el frontend; ahora salen de `periodos` en la
+    # respuesta, que es la misma fuente que usó el backend para contar.
     fecha_creacion_after: str = ""
     fecha_creacion_before: str = ""
     moroso_desde_after: str = ""
@@ -94,89 +124,129 @@ class IndexState(APIState):
         cls._cache_data = None
         cls._cache_timestamp = 0.0
 
-    @staticmethod
-    async def _compute_dashboard_stats(state) -> dict[str, dict[str, Any]]:
-        results = await asyncio.gather(
-            IndexClientState.get_stats(state),
-            IndexOrdersState.get_stats(state),
-            IndexServiceState.get_stats(state),
-            IndexPaymentState.get_stats(state),
-            IndexTransferState.get_stats(state),
-        )
-        clientes, orders, services, payments, transfers = results
-        return {
-            "clientes": clientes,
-            "orders": orders,
-            "services": services,
-            "payments": payments,
-            "transfers": transfers,
-        }
+    async def _fetch_dashboard_stats(self) -> dict[str, Any] | None:
+        """
+        Un request. `None` cuando falla — y `None` es lo que impide cachear.
 
-    def _apply_dashboard_stats(self, data: dict[str, dict[str, Any]]) -> None:
-        clientes = data["clientes"]
-        orders = data["orders"]
-        services = data["services"]
-        payments = data["payments"]
-        transfers = data["transfers"]
+        Antes, en lugar de esto había una heurística: si las 37 métricas daban
+        0 se asumía que la carga había fallado y no se cacheaba. Con un solo
+        request se puede mirar el status y saberlo de verdad, así que la
+        heurística sobra — y de paso deja de castigar a una base legítimamente
+        vacía, que antes refetcheaba en cada carga porque sus ceros eran reales.
+        """
+        try:
+            response = await self.fetch_with_auth(url=STATS_URL, method="GET")
+        except Exception as e:
+            print(f"Error cargando /dashboard/stats/: {e}")
+            return None
+
+        if not response:
+            return None
+
+        if response.status_code == 401:
+            # Sesión vencida o demo agotada: el flujo de siempre.
+            return None
+
+        if response.status_code != 200:
+            print(f"Error /dashboard/stats/: {response.status_code} {response.text[:200]}")
+            return None
+
+        try:
+            return response.json()
+        except Exception as e:
+            print(f"Respuesta ilegible de /dashboard/stats/: {e}")
+            return None
+
+    def _apply_dashboard_stats(self, data: dict[str, Any]) -> None:
+        """
+        Vuelca la respuesta agrupada del backend en las state vars planas.
+
+        La asignación es explícita, campo por campo, y no un `setattr` en bucle:
+        es el borde del contrato con la API, y si el backend renombra una clave
+        conviene que reviente acá y no que la tarjeta se quede en 0 en silencio.
+        """
+        clientes = data.get("clientes", {})
+        ordenes = data.get("ordenes", {})
+        servicios = data.get("servicios", {})
+        pagos = data.get("pagos", {})
+        transferencias = data.get("transferencias", {})
+        periodos = data.get("periodos", {})
 
         # Clientes
-        self.total_clientes_activos   = clientes["total_clientes_activos"]
-        self.clientes_por_instalar    = clientes["clientes_por_instalar"]
-        self.clientes_morosos         = clientes["clientes_morosos"]
-        self.clientes_creados_mes_actual   = clientes["clientes_creados_mes_actual"]
-        self.clientes_morosos_mes_actual   = clientes["clientes_morosos_mes_actual"]
-        self.clientes_bajas_mes_actual     = clientes["clientes_bajas_mes_actual"]
-        self.clientes_creados_mes_anterior = clientes["clientes_creados_mes_anterior"]
-        self.clientes_morosos_mes_anterior = clientes["clientes_morosos_mes_anterior"]
-        self.clientes_bajas_mes_anterior   = clientes["clientes_bajas_mes_anterior"]
-        self.fecha_creacion_after      = clientes["fecha_creacion_after"]
-        self.fecha_creacion_before     = clientes["fecha_creacion_before"]
-        self.moroso_desde_after        = clientes["moroso_desde_after"]
-        self.moroso_desde_before       = clientes["moroso_desde_before"]
-        self.fecha_de_baja_after       = clientes["fecha_de_baja_after"]
-        self.fecha_de_baja_before      = clientes["fecha_de_baja_before"]
-        self.fecha_creacion_prev_after = clientes["fecha_creacion_prev_after"]
-        self.fecha_creacion_prev_before = clientes["fecha_creacion_prev_before"]
-        self.moroso_desde_prev_after   = clientes["moroso_desde_prev_after"]
-        self.moroso_desde_prev_before  = clientes["moroso_desde_prev_before"]
-        self.fecha_de_baja_prev_after  = clientes["fecha_de_baja_prev_after"]
-        self.fecha_de_baja_prev_before = clientes["fecha_de_baja_prev_before"]
+        self.total_clientes_activos        = clientes["activos"]
+        self.clientes_por_instalar         = clientes["por_instalar"]
+        self.clientes_morosos              = clientes["morosos"]
+        self.clientes_creados_mes_actual   = clientes["creados_mes_actual"]
+        self.clientes_morosos_mes_actual   = clientes["morosos_mes_actual"]
+        self.clientes_bajas_mes_actual     = clientes["bajas_mes_actual"]
+        self.clientes_creados_mes_anterior = clientes["creados_mes_anterior"]
+        self.clientes_morosos_mes_anterior = clientes["morosos_mes_anterior"]
+        self.clientes_bajas_mes_anterior   = clientes["bajas_mes_anterior"]
 
         # Órdenes
-        self.ordenes_por_instalar     = orders["ordenes_por_instalar"]
-        self.ordenes_factibilidad     = orders["ordenes_factibilidad"]
-        self.ordenes_programado       = orders["ordenes_programado"]
-        self.ingresos_mes_actual      = orders["ingresos_mes_actual"]
-        self.programados_mes_actual   = orders["programados_mes_actual"]
-        self.contratos_mes_actual     = orders["contratos_mes_actual"]
-        self.ingresos_mes_anterior    = orders["ingresos_mes_anterior"]
-        self.programados_mes_anterior = orders["programados_mes_anterior"]
-        self.contratos_mes_anterior   = orders["contratos_mes_anterior"]
+        self.ordenes_por_instalar     = ordenes["por_instalar"]
+        self.ordenes_factibilidad     = ordenes["factibilidad"]
+        self.ordenes_programado       = ordenes["programado"]
+        self.ingresos_mes_actual      = ordenes["ingresos_mes_actual"]
+        self.programados_mes_actual   = ordenes["programados_mes_actual"]
+        self.contratos_mes_actual     = ordenes["contratos_mes_actual"]
+        self.ingresos_mes_anterior    = ordenes["ingresos_mes_anterior"]
+        self.programados_mes_anterior = ordenes["programados_mes_anterior"]
+        self.contratos_mes_anterior   = ordenes["contratos_mes_anterior"]
 
         # Servicios
-        self.servicios_activos               = services["servicios_activos"]
-        self.servicios_plan_duo_clasico      = services["servicios_plan_duo_clasico"]
-        self.servicios_plan_duo_premium      = services["servicios_plan_duo_premium"]
-        self.servicios_plan_duo_superior     = services["servicios_plan_duo_superior"]
-        self.servicios_internet_clasico      = services["servicios_internet_clasico"]
-        self.servicios_internet_premium      = services["servicios_internet_premium"]
-        self.servicios_internet_superior     = services["servicios_internet_superior"]
-        self.servicios_tv_fibra_optica       = services["servicios_tv_fibra_optica"]
-        self.servicios_tv_analogo            = services["servicios_tv_analogo"]
+        self.servicios_activos           = servicios["activos"]
+        self.servicios_plan_duo_clasico  = servicios["plan_duo_clasico"]
+        self.servicios_plan_duo_premium  = servicios["plan_duo_premium"]
+        self.servicios_plan_duo_superior = servicios["plan_duo_superior"]
+        self.servicios_internet_clasico  = servicios["internet_clasico"]
+        self.servicios_internet_premium  = servicios["internet_premium"]
+        self.servicios_internet_superior = servicios["internet_superior"]
+        self.servicios_tv_fibra_optica   = servicios["tv_fibra_optica"]
+        self.servicios_tv_analogo        = servicios["tv_analogo"]
 
         # Pagos
-        self.pagos_hoy                     = payments["pagos_hoy"]
-        self.pagos_semana_actual           = payments["pagos_semana_actual"]
-        self.pagos_mes_actual              = payments["pagos_mes_actual"]
-        self.pagos_clientes_existentes     = payments["pagos_clientes_existentes"]
-        self.pagos_sin_cliente_registrado  = payments["pagos_sin_cliente_registrado"]
+        self.pagos_hoy                    = pagos["hoy"]
+        self.pagos_semana_actual          = pagos["semana_actual"]
+        self.pagos_mes_actual             = pagos["mes_actual"]
+        self.pagos_clientes_existentes    = pagos["clientes_existentes"]
+        self.pagos_sin_cliente_registrado = pagos["sin_cliente_registrado"]
 
         # Transferencias
-        self.transferencias_hoy                     = transfers["transferencias_hoy"]
-        self.transferencias_semana_actual           = transfers["transferencias_semana_actual"]
-        self.transferencias_mes_actual              = transfers["transferencias_mes_actual"]
-        self.transferencias_con_cliente             = transfers["transferencias_con_cliente"]
-        self.transferencias_sin_cliente_registrado  = transfers["transferencias_sin_cliente_registrado"]
+        self.transferencias_hoy                    = transferencias["hoy"]
+        self.transferencias_semana_actual          = transferencias["semana_actual"]
+        self.transferencias_mes_actual             = transferencias["mes_actual"]
+        self.transferencias_con_cliente            = transferencias["con_cliente"]
+        self.transferencias_sin_cliente_registrado = transferencias["sin_cliente_registrado"]
+
+        self._apply_periodos(periodos)
+
+    def _apply_periodos(self, periodos: dict[str, Any]) -> None:
+        """
+        Los tres rangos de cliente comparten los mismos límites: son el mismo
+        mes mirado por tres columnas distintas (`fecha_creacion`,
+        `moroso_desde`, `fecha_de_baja`). Se repiten porque cada uno nombra el
+        parámetro del listado con el que se filtraría esa columna.
+        """
+        mes = periodos.get("mes_actual", {})
+        previo = periodos.get("mes_anterior", {})
+
+        actual_desde, actual_hasta = mes.get("desde", ""), mes.get("hasta", "")
+        previo_desde, previo_hasta = previo.get("desde", ""), previo.get("hasta", "")
+
+        self.fecha_creacion_after  = actual_desde
+        self.fecha_creacion_before = actual_hasta
+        self.moroso_desde_after    = actual_desde
+        self.moroso_desde_before   = actual_hasta
+        self.fecha_de_baja_after   = actual_desde
+        self.fecha_de_baja_before  = actual_hasta
+
+        self.fecha_creacion_prev_after  = previo_desde
+        self.fecha_creacion_prev_before = previo_hasta
+        self.moroso_desde_prev_after    = previo_desde
+        self.moroso_desde_prev_before   = previo_hasta
+        self.fecha_de_baja_prev_after   = previo_desde
+        self.fecha_de_baja_prev_before  = previo_hasta
 
     def invalidate_cache(self):
         """Event handler. Clears the ClassVar dashboard cache so the next
@@ -234,19 +304,17 @@ class IndexState(APIState):
                 self._apply_dashboard_stats(cls._cache_data)
                 return
 
+            data = await self._fetch_dashboard_stats()
+            if data is None:
+                # Se conservan los números que ya estaban en pantalla: mejor un
+                # dato de hace dos minutos que la grilla entera en 0.
+                return
+
             try:
-                data = await cls._compute_dashboard_stats(self)
-
-                all_zero = all(
-                    v == 0
-                    for section in data.values()
-                    for v in section.values()
-                    if isinstance(v, int)
-                )
-                if not all_zero:
-                    cls._cache_data = data
-                    cls._cache_timestamp = time.time()
                 self._apply_dashboard_stats(data)
-
-            except Exception as e:
-                print(f"Error cargando stats generales: {e}")
+                cls._cache_data = data
+                cls._cache_timestamp = time.time()
+            except KeyError as e:
+                # Falta una clave que el contrato promete: se avisa fuerte y no
+                # se cachea una respuesta a medias.
+                print(f"/dashboard/stats/ no trajo la clave {e} — ¿cambió el contrato?")

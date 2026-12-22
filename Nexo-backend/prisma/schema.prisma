@@ -490,6 +490,14 @@ model Pago {
 
   cliente Cliente? @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
 
+  /// Clave natural de la ingesta (D10): un folio identifica al documento
+  /// dentro de su tipo. Es lo que hace idempotente a `POST /api/pagos/import/`
+  /// — reimportar el mismo archivo actualiza, no duplica.
+  ///
+  /// Las dos columnas son nullable y en Postgres los NULL no colisionan entre
+  /// sí, así que las filas viejas sin folio no se ven afectadas. Por eso el DTO
+  /// de importación exige los dos campos: sin clave no hay idempotencia.
+  @@unique([document_type, folio_number])
   @@index([cliente_id])
   @@index([date])
   @@index([entry_date])
@@ -512,7 +520,9 @@ model Transferencia {
   cuenta_destino       String?  @db.VarChar(60)
   monto                Int      @default(0)
   estado               String?  @db.VarChar(40)
-  codigo_transferencia String?  @db.VarChar(80)
+  /// Clave natural de la ingesta (D10), la que trae el banco. Ver la nota
+  /// equivalente en `Pago`.
+  codigo_transferencia String?  @unique @db.VarChar(80)
   /// Lo produce `generar_voucher` (bulk-action). Integración externa sin
   /// definir todavía — ROADMAP §3.9 / R2.
   voucher_generado     String?  @db.VarChar(80)

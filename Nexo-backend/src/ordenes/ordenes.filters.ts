@@ -41,25 +41,23 @@ export const ORDEN_FILTERS: FilterMap = {
   // carácter** con las 8 filas de `estados_orden`. Verificado contra la base.
   estado_estado: { type: 'relation', path: 'estado.estado' },
 
-  // `servicio_servicio` y `causa_causa` NO coinciden, y por eso van como
-  // `icontains` en vez de `relation`:
+  // `servicio_servicio` y `causa_causa` **también son `relation`** desde que se
+  // cerró R9 (2026-09-01). Hasta entonces iban como `icontains`, mitigando a
+  // medias que el frontend poblara esos dos selects con catálogos que no eran
+  // los de la tabla contra la que filtran (`ELEMENTOS` en MAYÚSCULAS y
+  // `CAUSAS_BAJA`, las causas de baja de un CLIENTE).
   //
-  //   · el select de servicio se llena con `ELEMENTOS` —"PLAN DUO CLASICO", en
-  //     mayúsculas— mientras que la tabla contra la que se filtra es
-  //     `servicios_orden` —"Plan Duo Clasico"—. Con igualdad exacta, TODA
-  //     selección devolvería 0 filas. `icontains` es insensible a mayúsculas y
-  //     además tolera que el nombre del catálogo sea un prefijo del real
-  //     ("TV FIBRA OPTICA" ⊂ "Servicio TV Fibra Optica").
+  // Ahora el frontend ofrece `causas_orders_config.py` y
+  // `elementos_orders_config.py`, que son **la fuente literal** de la que salió
+  // el seed de `causas_orden` y `servicios_orden` (`prisma/seeds/catalogos.ts`):
+  // las etiquetas calzan carácter por carácter, igual que `estado_estado`.
   //
-  //   · el select de causa se llena con `CAUSAS_BAJA`, que son las causas de
-  //     baja de un CLIENTE ("Por morosidad", "Cambio de empresa"…), no las de
-  //     una orden ("Falta de poste", "NAP saturado"…). Ahí no hay
-  //     insensibilidad que valga: son dos catálogos distintos y el solapamiento
-  //     es cero. **El filtro está bien acá y mal en el frontend** — ver la nota
-  //     al pie. `icontains` al menos hace que "Falta de postes" encuentre
-  //     "Falta de poste".
-  servicio_servicio: { type: 'icontains', field: 'servicio.servicio' },
-  causa_causa: { type: 'icontains', field: 'causa.causa' },
+  // ⚠️ Y volver a exacto no es cosmético, **arregla un segundo bug**: con
+  // `icontains`, elegir "Plan Duo Clasico" traía también las órdenes de "Plan
+  // Duo Clasico + Anexo", porque el nombre de un servicio es prefijo de otro.
+  // El usuario veía filas que no había pedido y ninguna señal de por qué.
+  servicio_servicio: { type: 'relation', path: 'servicio.servicio' },
+  causa_causa: { type: 'relation', path: 'causa.causa' },
 
   // ── Ubicación ─────────────────────────────────────────────────────────────
   // A diferencia de clientes (D4), la orden SÍ tiene `zona_id` y `sector_id`
@@ -110,18 +108,24 @@ export const ORDEN_FILTERS: FilterMap = {
 };
 
 /**
- * ⚠️ **Deuda del frontend, no de acá.** `causa_causa` y `servicio_servicio`
- * ofrecen opciones que no salen de la tabla contra la que filtran:
+ * ✅ **R9 cerrado el 2026-09-01.** `causa_causa` y `servicio_servicio` ofrecían
+ * opciones que no salían de la tabla contra la que filtran:
  *
- * | Filtro | Opciones que muestra | Tabla real | Solapamiento |
- * |--------|----------------------|------------|--------------|
+ * | Filtro | Opciones que mostraba | Tabla real | Solapamiento |
+ * |--------|-----------------------|------------|--------------|
  * | `causa_causa` | `CAUSAS_BAJA` (6 causas de baja de cliente) | `causas_orden` (9) | **ninguno** |
  * | `servicio_servicio` | `ELEMENTOS` (24, MAYÚSCULAS) | `servicios_orden` (17, Capitalizado) | parcial |
  *
- * El backend filtra bien; lo que está mal es de dónde saca las etiquetas el
- * `rx.select`. La corrección es del lado del frontend —apuntar esos dos
- * `options` a `/causas-ordenes/` y `/servicios-ordenes/`, que ya existen desde
- * la Fase 4a y ya se cargan en `OrderDropdownState`— y **no se hizo en esta
- * fase**: cuál es la lista correcta de causas es una pregunta de negocio, no
- * una de código. Anotado en el ROADMAP §7 (R9).
+ * El backend filtraba bien; lo que estaba mal era de dónde sacaba las etiquetas
+ * el `rx.select`. La corrección fue del lado del frontend
+ * (`config/order/order_filter_config.py` ahora importa
+ * `utils/orders/causas_orders_config.py` y
+ * `utils/orders/elementos_orders_config.py`), y acá los dos filtros volvieron a
+ * `relation`.
+ *
+ * **La pregunta de negocio sigue abierta**: cuáles son las causas correctas de
+ * una orden de trabajo. Lo que se resolvió es que el filtro ofrezca las causas
+ * que existen en `causas_orden` en vez de las de baja de un cliente; si negocio
+ * decide otra lista, se cambia el catálogo —seed y tabla— y estos dos filtros
+ * no se tocan.
  */

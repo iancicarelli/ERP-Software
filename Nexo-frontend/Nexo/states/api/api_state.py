@@ -3,6 +3,7 @@ import httpx
 import asyncio
 from typing import Optional, ClassVar
 
+from ...config.settings import DEMO_MODE
 from ..login.login_state import AuthState
 
 
@@ -46,14 +47,29 @@ class APIState(AuthState):
         timeout: float = 10.0,
     ) -> Optional[httpx.Response]:
 
-        if not self.access_token:
+        if not self.access_token and not DEMO_MODE:
             print("APIState: No hay access_token, request cancelada")
             return None
 
         client = self.get_http_client()
 
+        def _headers(token: str) -> dict:
+            """
+            Con token, el Bearer de siempre. Sin token y en modo demo, el id del
+            visitante: es lo que hace que el presupuesto de la demostración sea
+            por navegador y no uno solo para todos.
+
+            No se mandan los dos: un Bearer válido no necesita presupuesto, y un
+            Bearer roto tiene que seguir dando 401 —si cayera en la sesión
+            anónima, el auto-refresh nunca se dispararía y el usuario logueado
+            pasaría a navegar como visitante sin enterarse.
+            """
+            if token:
+                return {"Authorization": f"Bearer {token}"}
+            return {"X-Demo-Session": self._asegurar_demo_session_id()}
+
         async def _make_request(token: str) -> httpx.Response:
-            headers = {"Authorization": f"Bearer {token}"}
+            headers = _headers(token)
 
             if method == "GET":
                 return await client.get(url, params=params, headers=headers, timeout=timeout)
@@ -81,6 +97,14 @@ class APIState(AuthState):
             response = await _make_request(token_used)
 
             if response.status_code == 401:
+                # Sin token no hay nada que refrescar: el 401 significa que se
+                # agotó el presupuesto de la demo. Se devuelve tal cual y el
+                # llamador hace lo de siempre con un 401 — `logout()`, que en
+                # modo demo deja la marca y redirige a /login.
+                if not token_used:
+                    print("APIState: la sesión de demostración terminó")
+                    return response
+
                 print("APIState: Token expirado, intentando refresh...")
 
                 async with self.get_refresh_lock():

@@ -36,17 +36,58 @@ curl -s http://localhost:3001/api/health   # {"status":"ok","service":"nexo-back
 
 ## 2. Entrar a la app
 
-**Abrí 👉 http://localhost:3000/login**
+**Abrí 👉 http://localhost:3000** — sin login.
+
+El `.env` viene con `AUTH_MODE=demo`, que deja usar la aplicación sin
+autenticarse. Caés directo en el Dashboard con todos los datos cargados.
+
+**La demo caduca.** Cada navegador recibe un presupuesto y, cuando se agota, la
+app manda a `/login` con un aviso que lo explica:
 
 | | |
 |---|---|
-| Usuario | `admin` |
-| Contraseña | `admin` |
+| Tiempo | 15 minutos |
+| Requests | 300 |
 
-Escribís usuario y contraseña, clic en **Iniciar sesión**, y caés en el
-Dashboard. Estos valores salen de `ADMIN_USERNAME` / `ADMIN_PASSWORD` en el
-`.env` de la raíz; si los cambiás ahí, hay que volver a correr el seed sobre una
-base limpia para que tengan efecto.
+Corta lo que se agote primero. Los dos números se cambian en el `.env` con
+`DEMO_SESSION_TTL_MINUTES` y `DEMO_SESSION_MAX_REQUESTS`.
+
+(El dashboard hacía ~37 requests por carga y se comía el presupuesto enseguida;
+desde la Fase 10 hace **uno**.)
+
+Para empezar una demo nueva sin loguearte, limpiá el `localStorage` del
+navegador (F12 → Console → `localStorage.clear()`): el id de sesión de demo se
+guarda ahí.
+
+### Entrar con usuario
+
+Sigue funcionando igual, en 👉 http://localhost:3000/login
+
+| Usuario | Contraseña | |
+|---|---|---|
+| `admin` | `admin` | administrador |
+| `demo` | `demo` | el usuario con el que firma la demo |
+
+Los valores del admin salen de `ADMIN_USERNAME` / `ADMIN_PASSWORD` en el `.env`
+de la raíz; si los cambiás ahí, hay que volver a correr el seed sobre una base
+limpia para que tengan efecto.
+
+Con un token, el presupuesto de la demo no aplica.
+
+### Apagar el modo demo
+
+En el `.env` de la raíz:
+
+```
+AUTH_MODE=strict
+```
+
+y `docker compose up -d` (un `restart` **no** alcanza: no relee el `.env`). Con
+eso vuelve el comportamiento de siempre — sin token, 401 y a `/login`.
+
+> El backend **se niega a arrancar** con `AUTH_MODE=demo` y
+> `NODE_ENV=production`. Esto es una puerta abierta con temporizador, no
+> autenticación.
 
 ---
 
@@ -70,10 +111,13 @@ pegándole con `curl`.
 
 ### App
 
-| | |
+Con `AUTH_MODE=demo` (el default del `.env`) **no hacen falta** para entrar —
+ver §2. Sirven para saltear el límite de la demo o para probar el flujo de login.
+
+| Usuario | Contraseña |
 |---|---|
-| Usuario | `admin` |
-| Contraseña | `admin` |
+| `admin` | `admin` |
+| `demo` | `demo` |
 
 ### PostgreSQL
 
@@ -112,19 +156,66 @@ curl -s -H "Authorization: Bearer $ACC" http://localhost:3001/api/ordenes  | jq
 
 Salvo `/api/health` y `/api/token*`, todas las rutas exigen el `Bearer`.
 
+Con `AUTH_MODE=demo` también se puede pegar sin token, mandando un id de sesión
+propio. El backend devuelve en los headers lo que queda del presupuesto:
+
+```bash
+curl -s -i -H 'X-Demo-Session: mi-prueba' \
+  http://localhost:3001/api/clientes/ | grep -i x-demo
+
+# X-Demo-Requests-Restantes: 299
+# X-Demo-Segundos-Restantes: 900
+```
+
 Rutas disponibles: `/clientes`, `/direcciones`, `/servicios`, `/ordenes`,
 `/notas-ordenes`, `/pagos`, `/transferencias`, más los catálogos
 `/estados-ordenes`, `/causas-ordenes`, `/tecnicos-ordenes`,
 `/vendedores-ordenes`, `/sectores`, `/zonas`.
 
-Pagos y transferencias son **solo lectura** (los datos llegan por conciliación,
-no por formulario), con una excepción: asignar el cliente de una transferencia.
+### Dashboard
+
+Las 37 métricas del panel de inicio salen de **un solo** endpoint:
+
+```bash
+curl -s -H "Authorization: Bearer $ACC" \
+  http://localhost:3001/api/dashboard/stats/ | jq
+```
+
+Devuelve cinco secciones (`clientes`, `ordenes`, `servicios`, `pagos`,
+`transferencias`) más `periodos`, que dice qué ventana de tiempo cubre cada
+número y con qué zona horaria se decidió cuál es "hoy" (`DASHBOARD_TIMEZONE` en
+el `.env`, por defecto `America/Santiago`).
+
+Pagos y transferencias son **solo lectura desde la pantalla** (los datos llegan
+por conciliación, no por formulario), con una excepción: asignar el cliente de
+una transferencia.
 
 ```bash
 curl -s -X PATCH http://localhost:3001/api/transferencias/3/ \
   -H "Authorization: Bearer $ACC" -H 'Content-Type: application/json' \
   -d '{"cliente": 9}'
 ```
+
+Para **cargar** pagos y transferencias hay dos rutas de ingesta,
+`POST /api/pagos/import/` y `POST /api/transferencias/import/`, idempotentes:
+reimportar el mismo archivo actualiza en vez de duplicar. El formato completo
+está en `Nexo-backend/FORMATO_INGESTA.md`.
+
+```bash
+curl -s -X POST http://localhost:3001/api/pagos/import/ \
+  -H "Authorization: Bearer $ACC" -H 'Content-Type: application/json' \
+  -d '{"items":[{"document_type":"BOLETAELEC","folio_number":"1042",
+       "date":"2026-08-20","credit":24990,"cliente_rut":"16.204.579-2"}]}'
+# {"recibidos":1,"creados":1,"actualizados":0,"sin_cliente":0}
+```
+
+### Vouchers
+
+Los botones **Generar voucher** / **Eliminar voucher** de la pantalla de
+transferencias funcionan, pero el documento es **simulado**: no hay integración
+con ningún sistema de facturación. El folio sale marcado —
+`SIM-2026-100065`, tipo `BOLETA (SIMULADO)` — justamente para que no se
+confunda con un documento tributario real.
 
 ---
 
@@ -189,7 +280,19 @@ docker compose -f docker-compose.yml up -d
 
 ---
 
-## 9. Si no podés entrar al login
+## 9. Si no podés entrar
+
+Con `AUTH_MODE=demo` no debería hacer falta ningún login: si igual te manda a
+`/login`, mirá primero el aviso de la pantalla —si dice que la demo terminó, es
+eso y no un error—. Si no dice nada, casi siempre es que el frontend y el
+backend tienen distinto `AUTH_MODE`:
+
+```bash
+docker compose exec backend printenv AUTH_MODE
+docker compose exec frontend printenv AUTH_MODE   # tienen que coincidir
+```
+
+Si no coinciden, corregí el `.env` y `docker compose up -d` (no `restart`).
 
 Las credenciales `admin`/`admin` están verificadas. Si el login no responde, casi
 siempre es estado viejo en el navegador, no un problema del backend.
@@ -226,3 +329,4 @@ Cómo leer el síntoma:
 | "Credenciales incorrectas" y **no** aparece `POST /api/token` en los logs del backend | La petición nunca salió del front |
 | "Credenciales incorrectas" y **sí** aparece el `POST` con 401 | Falta correr el seed |
 | Entra y te devuelve a `/login` | Token viejo en `localStorage` → limpiarlo |
+| Te manda a `/login` con el aviso ámbar | La demo se agotó → entrá con `admin`/`admin`, o limpiá el `localStorage` para empezar otra |

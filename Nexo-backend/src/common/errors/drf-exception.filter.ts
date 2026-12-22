@@ -68,6 +68,19 @@ export class DrfExceptionFilter implements ExceptionFilter {
       return { status, body: { detail: detailFor(status, payload) } };
     }
 
+    // Errores de middleware con status propio (`http-errors`): el más común es
+    // el `PayloadTooLargeError` del body-parser. No son `HttpException` de
+    // Nest, así que sin esto caerían en el 500 de abajo — y un 500 le dice al
+    // cliente "el servidor falló" cuando lo que pasó es que mandó un archivo
+    // demasiado grande y tiene que partirlo.
+    const httpError = statusDeMiddleware(exception);
+    if (httpError !== null) {
+      return {
+        status: httpError.status,
+        body: { detail: detailFor(httpError.status, httpError.message) },
+      };
+    }
+
     // Cualquier cosa no controlada es un bug: se loguea entera y hacia afuera
     // solo sale un mensaje genérico.
     this.logger.error(
@@ -90,6 +103,8 @@ const DEFAULT_DETAILS: Record<number, string> = {
   [HttpStatus.NOT_FOUND]: 'No encontrado.',
   [HttpStatus.METHOD_NOT_ALLOWED]: 'Método no permitido.',
   [HttpStatus.REQUEST_TIMEOUT]: 'La solicitud expiró.',
+  [HttpStatus.PAYLOAD_TOO_LARGE]:
+    'El cuerpo de la solicitud es demasiado grande. Partilo en varios envíos.',
   [HttpStatus.INTERNAL_SERVER_ERROR]: 'Error interno del servidor.',
 };
 
@@ -100,6 +115,8 @@ const DEFAULT_DETAILS: Record<number, string> = {
  * texto propio (`throw new BadRequestException('El RUT ya existe')`) se respeta.
  */
 const FRAMEWORK_MESSAGES = new Set([
+  // Del body-parser, en inglés y sin contexto útil.
+  'request entity too large',
   'Bad Request',
   'Unauthorized',
   'Forbidden',
@@ -144,4 +161,28 @@ function detailFor(status: number, payload: unknown): string {
   }
 
   return fallback;
+}
+
+/**
+ * Los errores de `http-errors` —los que tira el body-parser y compañía— llevan
+ * su propio `status`/`statusCode` y un `expose: true` cuando el mensaje es apto
+ * para el cliente. Se aceptan solo los 4xx expuestos: un 5xx de una librería
+ * sigue siendo un bug y tiene que loguearse como tal.
+ */
+function statusDeMiddleware(
+  exception: unknown,
+): { status: number; message: string } | null {
+  if (!(exception instanceof Error)) return null;
+
+  const posible = exception as Error & {
+    status?: unknown;
+    statusCode?: unknown;
+    expose?: unknown;
+  };
+  const status = typeof posible.status === 'number' ? posible.status : posible.statusCode;
+
+  if (typeof status !== 'number' || status < 400 || status >= 500) return null;
+  if (posible.expose !== true) return null;
+
+  return { status, message: exception.message };
 }

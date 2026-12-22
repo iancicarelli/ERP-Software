@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { CatalogosModule } from './catalogos/catalogos.module';
 import { ClientesModule } from './clientes/clientes.module';
 import { envValidationSchema } from './config/env.validation';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { DireccionesModule } from './direcciones/direcciones.module';
 import { HealthModule } from './health/health.module';
 import { OrdenesModule } from './ordenes/ordenes.module';
@@ -37,6 +38,7 @@ import { TransferenciasModule } from './transferencias/transferencias.module';
     AuthModule,
     CatalogosModule,
     ClientesModule,
+    DashboardModule,
     DireccionesModule,
     ServiciosModule,
     OrdenesModule,

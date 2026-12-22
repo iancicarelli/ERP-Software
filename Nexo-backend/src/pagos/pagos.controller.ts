@@ -16,6 +16,7 @@ import {
   BulkActionDto,
   comoAdjunto,
   CSV_CONTENT_TYPE,
+  ImportPagosDto,
   nombreConFecha,
   paginated,
   Pagination,
@@ -33,10 +34,15 @@ import { PagosService } from './pagos.service';
  * | `/pagos/` | GET | 200 | `PaymentTableState`, `IndexPaymentState` (dashboard) |
  * | `/pagos/all-ids/` | GET | 200 | selección masiva (`trigger_select_all`) |
  * | `/pagos/bulk-action/` | POST | **200** | suma y export CSV (Fase 9) |
+ * | `/pagos/import/` | POST | **200** | ingesta (D10) — nadie del frontend |
  *
  * **Sin POST, PUT ni DELETE de entidad** (D10): los pagos entran por ingesta,
- * no por formulario. Ver la cabecera de `pagos.service.ts`. El único POST es
- * `bulk-action`, que no escribe nada: lee y devuelve.
+ * no por formulario. Ver la cabecera de `pagos.service.ts`.
+ *
+ * `import/` es la ingesta, y es la única ruta de este controller que **no la
+ * llama el frontend**: la consume un proceso externo (un cron, un script de
+ * conciliación, alguien con `curl`). Va acá y no en un módulo aparte porque
+ * escribe la misma tabla y reusa el mismo servicio.
  *
  * No hay `GET /pagos/{id}/`: no existe pantalla de detalle de un pago, así que
  * tampoco existe la ruta. Por eso acá `all-ids` no necesita ir antes que
@@ -57,6 +63,23 @@ export class PagosController {
   @Get('all-ids')
   async todosLosIds(@Query() query: RawQuery) {
     return { ids: await this.pagos.todosLosIds(query) };
+  }
+
+  /**
+   * `POST /api/pagos/import/` — ingesta idempotente (D10).
+   *
+   * Formato del cuerpo: `FORMATO_INGESTA.md` y `common/import/import.dto.ts`.
+   *
+   * **200 y no 201** aunque cree filas: la respuesta no es "se creó este
+   * recurso, acá está" sino un resumen del lote (`{recibidos, creados,
+   * actualizados, sin_cliente}`), y en una reimportación puede no crear nada.
+   * Es además el mismo status que el resto de los POST de esta API, que el
+   * frontend compara contra 200 exacto.
+   */
+  @Post('import')
+  @HttpCode(HttpStatus.OK)
+  importar(@Body() dto: ImportPagosDto) {
+    return this.pagos.importar(dto.items);
   }
 
   /**

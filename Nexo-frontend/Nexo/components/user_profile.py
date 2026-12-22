@@ -4,13 +4,23 @@ from ..states.login.login_state import AuthState
 def user_profile() -> rx.Component:
     return rx.hstack(
         rx.avatar(
-            fallback=AuthState.logged_in_user[:2].upper(),
+            # `nombre_visible` y no `logged_in_user`: en modo demo no hay
+            # usuario logueado y el avatar quedaría en blanco.
+            fallback=AuthState.nombre_visible[:2].upper(),
             size="2", 
             radius="full"
         ),
         rx.vstack(
-            rx.text(AuthState.logged_in_user, size="2", weight="bold"),
-            rx.text("Usuario activo", size="1", color=rx.color("blue", 11)),
+            rx.text(AuthState.nombre_visible, size="2", weight="bold"),
+            rx.text(
+                AuthState.rol_visible,
+                size="1",
+                color=rx.cond(
+                    AuthState.es_demo,
+                    rx.color("amber", 11),
+                    rx.color("blue", 11),
+                ),
+            ),
             spacing="0",
         ),
         rx.spacer(),
@@ -20,7 +30,7 @@ def user_profile() -> rx.Component:
             variant="ghost",
             color_scheme="red",
             cursor="pointer",
-            title="Cerrar sesión",
+            title=rx.cond(AuthState.es_demo, "Salir de la demostración", "Cerrar sesión"),
         ),
         spacing="3",
         width="100%",

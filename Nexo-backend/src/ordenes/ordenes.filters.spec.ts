@@ -159,24 +159,32 @@ describe('ORDEN_FILTERS', () => {
     });
   });
 
-  describe('catálogos — exacto vs icontains', () => {
+  describe('catálogos — igualdad exacta (R9 cerrado)', () => {
     it('`estado_estado` es igualdad exacta: la lista del frontend calza', () => {
       expect(clausulas({ estado_estado: 'Instalado' })).toEqual([
         { estado: { estado: 'Instalado' } },
       ]);
     });
 
-    it('`servicio_servicio` es icontains: el frontend manda MAYÚSCULAS', () => {
-      // El select se llena con `ELEMENTOS` ("PLAN DUO CLASICO") y la tabla
-      // guarda "Plan Duo Clasico". Con igualdad exacta esto daría 0 filas.
-      expect(clausulas({ servicio_servicio: 'PLAN DUO CLASICO' })).toEqual([
-        { servicio: { servicio: { contains: 'PLAN DUO CLASICO', mode: 'insensitive' } } },
+    it('`servicio_servicio` es igualdad exacta contra `servicios_orden`', () => {
+      // Desde R9 el select se llena con `elementos_orders_config.py`, que es la
+      // fuente literal del seed: las etiquetas calzan carácter por carácter.
+      expect(clausulas({ servicio_servicio: 'Plan Duo Clasico' })).toEqual([
+        { servicio: { servicio: 'Plan Duo Clasico' } },
       ]);
     });
 
-    it('`causa_causa` es icontains contra `causas_orden`', () => {
+    // El bug que arregla volver a exacto: con `icontains`, "Plan Duo Clasico"
+    // arrastraba también las órdenes de "Plan Duo Clasico + Anexo".
+    it('un servicio que es prefijo de otro ya no lo arrastra', () => {
+      const [clausula] = clausulas({ servicio_servicio: 'Plan Duo Clasico' });
+
+      expect(JSON.stringify(clausula)).not.toContain('contains');
+    });
+
+    it('`causa_causa` es igualdad exacta contra `causas_orden`', () => {
       expect(clausulas({ causa_causa: 'Falta de poste' })).toEqual([
-        { causa: { causa: { contains: 'Falta de poste', mode: 'insensitive' } } },
+        { causa: { causa: 'Falta de poste' } },
       ]);
     });
   });

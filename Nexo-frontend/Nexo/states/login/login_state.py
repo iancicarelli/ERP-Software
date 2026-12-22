@@ -1,24 +1,27 @@
 import base64
 import json
 import time
+import uuid
 import reflex as rx
 import httpx
 from typing import ClassVar
-from ...config.settings import API_BASE_URL
+from ...config.settings import API_BASE_URL, DEMO_MODE
 
 # ============================================================================
-# BYPASS DE LOGIN (temporal — para revisar las vistas sin backend)
+# MODO DEMO — entrar sin login
 # ----------------------------------------------------------------------------
-# Con True, `verify_token` NO redirige a /login: todas las páginas cargan
-# directamente (reflex run abre el index). Poné False para restaurar el flujo
-# real de autenticación. NO subir a producción con True.
+# Reemplaza al viejo `AUTH_BYPASS`, que era un booleano hardcodeado que había
+# que acordarse de apagar antes de publicar. Ahora sale de `AUTH_MODE` del
+# entorno y **el backend participa**: no es que el frontend finja estar
+# autenticado, es que la API acepta requests anónimos con un presupuesto
+# acotado (`auth/demo-session.service.ts`).
 #
-# Apagado en la Fase 3 del ROADMAP: el backend ya expone /api/token/,
-# /token/refresh/ y /token/verify/ con el contrato de §3.3, y todas las demás
-# rutas exigen `Authorization: Bearer`. Para entrar, sembrar el admin con
-# `docker compose exec backend npm run prisma:seed`.
+# Diferencia que importa: con el bypass viejo, las pantallas cargaban vacías
+# porque el backend seguía respondiendo 401 a todo. Acá cargan con datos.
+#
+# El corte es del backend, no de acá: cuando el presupuesto se agota, la API
+# responde 401 y el flujo de siempre —`logout()` → `/login`— hace el resto.
 # ============================================================================
-AUTH_BYPASS = False
 
 
 class AuthState(rx.State):
@@ -31,6 +34,16 @@ class AuthState(rx.State):
     access_token: str = rx.LocalStorage()
     refresh_token: str = rx.LocalStorage()
     logged_in_user: str = rx.LocalStorage()
+
+    # Identidad del visitante anónimo en modo demo. Va en `LocalStorage` para
+    # que el presupuesto sea POR NAVEGADOR: sin esto, el backend solo vería la
+    # IP del contenedor `frontend` (Reflex llama a la API server-side) y todos
+    # los visitantes compartirían una única sesión de demo.
+    demo_session_id: str = rx.LocalStorage()
+
+    # Se enciende cuando el backend corta la demo. Lo lee /login para explicar
+    # por qué apareció esa pantalla si el usuario nunca cerró sesión.
+    demo_expirado: bool = rx.LocalStorage()
 
     # Cliente httpx persistente propio (AuthState no puede usar
     # APIState.get_http_client() porque es su clase padre — ciclo circular).
@@ -54,6 +67,53 @@ class AuthState(rx.State):
     def set_password(self, password: str):
         self.password = password
 
+    # ── Sesión de demostración ─────────────────────────────────────────────
+
+    @rx.var
+    def es_demo(self) -> bool:
+        """True mientras se navega sin token con `AUTH_MODE=demo`."""
+        return DEMO_MODE and not self.access_token
+
+    @rx.var
+    def puede_entrar_sin_login(self) -> bool:
+        """
+        Si /login debe ofrecer la entrada anónima.
+
+        **No se ofrece cuando la demo ya se agotó**: sería un botón para
+        saltearse el corte que se acaba de aplicar, y el pedido era justamente
+        que después de un rato la app pida iniciar sesión. Sirve para quien cae
+        en /login por un bookmark viejo sin haber consumido nada.
+        """
+        return DEMO_MODE and not self.access_token and not self.demo_expirado
+
+    @rx.var
+    def nombre_visible(self) -> str:
+        """Lo que muestra el perfil del sidebar. En demo no hay usuario logueado."""
+        if self.logged_in_user:
+            return self.logged_in_user
+        return "Invitado" if DEMO_MODE else ""
+
+    @rx.var
+    def rol_visible(self) -> str:
+        if self.logged_in_user:
+            return "Usuario activo"
+        return "Sesión de demostración" if DEMO_MODE else ""
+
+    def _asegurar_demo_session_id(self) -> str:
+        """
+        Id del visitante para `X-Demo-Session`. Se genera una vez y queda en
+        `LocalStorage`: si se regenerara en cada request, cada llamada estrenaría
+        presupuesto y la demo no caducaría nunca.
+
+        Estrenar id es también lo único que limpia `demo_expirado`: es el caso
+        del visitante nuevo (o del que borró su `localStorage`), el único en el
+        que el aviso de "la demo terminó" ya no corresponde.
+        """
+        if not self.demo_session_id:
+            self.demo_session_id = uuid.uuid4().hex
+            self.demo_expirado = False
+        return self.demo_session_id
+
     async def check_already_logged_in(self):
         if self.access_token:
             return rx.redirect("/")
@@ -74,6 +134,9 @@ class AuthState(rx.State):
                 self.access_token = data.get("access", "")
                 self.refresh_token = data.get("refresh", "")
                 self.logged_in_user = self.username
+                # Loguearse cierra el aviso de demo expirada: a partir de acá
+                # los requests van con Bearer y el presupuesto no aplica.
+                self.demo_expirado = False
 
                 self.is_loading = False
                 self.username = ""
@@ -109,16 +172,22 @@ class AuthState(rx.State):
             return None
 
     async def verify_token(self):
-        # --- BYPASS temporal: saltar la verificación para revisar vistas ---
-        if AUTH_BYPASS:
-            self.is_checking_auth = False
-            return
-        # --- fin bypass ---
-
         self.is_checking_auth = True
         yield
 
         if not self.access_token:
+            # Modo demo: se entra igual. No hay token que verificar —la sesión
+            # anónima vive en el backend— así que la página carga y el primer
+            # request de datos es el que estrena (o agota) el presupuesto.
+            if DEMO_MODE:
+                # No se limpia `demo_expirado` acá: si la demo se agotó, volver
+                # a entrar por la URL no la revive —el backend sigue devolviendo
+                # 401— y borrar la marca solo haría que /login apareciera sin
+                # explicación. La limpia estrenar un id de sesión, o loguearse.
+                self._asegurar_demo_session_id()
+                self.is_checking_auth = False
+                return
+
             self.is_checking_auth = False
             yield rx.redirect("/login")
             return
@@ -173,6 +242,12 @@ class AuthState(rx.State):
             return self.logout()
 
     def logout(self):
+        # En modo demo un 401 no es "se venció tu sesión": es "se acabó la
+        # demo". Se deja la marca para que /login lo explique, porque el usuario
+        # nunca se logueó y de otro modo la pantalla aparece sin motivo.
+        if DEMO_MODE and not self.access_token:
+            self.demo_expirado = True
+
         self.access_token = ""
         self.refresh_token = ""
         self.logged_in_user = ""
@@ -181,6 +256,9 @@ class AuthState(rx.State):
         return rx.redirect("/login")
 
     async def logout_and_clear(self):
+        # Salida explícita del usuario: no es una demo agotada.
+        self.demo_expirado = False
+
         # Primero limpiar solo el estado local de filtros,
         # SIN disparar _perform_load() (los tokens siguen válidos aquí)
         from ...states.clients.client_table_state import ClientTableState
