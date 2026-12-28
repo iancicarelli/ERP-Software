@@ -87,7 +87,7 @@ const ORDEN_FILA = {
   estado: { id: 2, estado: 'Programado' },
   causa: null,
   servicio: { id: 3, servicio: 'Plan Duo Superior' },
-  vendedor: { id: 7, nombre1: 'Paulina', apellido1: 'Pino', apellido2: null, activo: true, usuario_id: null },
+  vendedor: { id: 7, nombre1: 'Elena', apellido1: 'Duarte', apellido2: null, activo: true, usuario_id: null },
   tecnico: null,
   zona: { id: 1, zona: 'Concepción' },
   sector: { id: 3, sector: 'Nonguén', zona_id: 1 },

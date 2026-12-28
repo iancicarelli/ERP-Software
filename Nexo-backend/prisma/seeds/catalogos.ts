@@ -118,9 +118,6 @@ const SERVICIOS_ORDEN = [
 
 /**
  * ── /api/tecnicos-ordenes/ y /api/vendedores-ordenes/ ──────────────────────
- * Fuente: `config/utils/orders/tecnicos_config.py` y
- * `config/utils/vendedores_config.py`, donde son un solo string por persona.
- *
  * El corte en `nombre1` / `apellido1` es una interpretación mía: el frontend
  * solo los concatena (`f"{nombre1} {apellido1} {apellido2}"`), así que en
  * pantalla se ve igual se corte donde se corte. Lo que sí depende del corte
@@ -129,12 +126,12 @@ const SERVICIOS_ORDEN = [
  *
  * ── D8 (decidida el 2026-08-11): el corte se queda, el seed reconcilia ──
  * Los 6 filtros de personas de la Fase 7 se declaran `icontains`, así que un
- * corte discutible casi no se nota al buscar: `tecnico_nombre1=Juan` encuentra
- * igual a "Juan Carlos". Lo que sí dolía era corregirlo después.
+ * corte discutible casi no se nota al buscar: `tecnico_nombre1=José` encuentra
+ * igual a "José Luis". Lo que sí dolía era corregirlo después.
  *
  * `sembrarPersonas()` reconcilia, como `zonas-sectores.ts`. Antes deduplicaba
  * con un `findFirst({ nombre1, apellido1 })` y **no actualizaba nada**: cambiar
- * el corte de "Juan Carlos Castillo" no corregía la fila, creaba un técnico
+ * el corte de "José Luis Herrera" no corregía la fila, creaba un técnico
  * nuevo y dejaba el viejo con sus órdenes colgando. Es el mismo modo de falla
  * que dejó vivas las zonas de Chiloé hasta la Fase 4a.
  *
@@ -142,47 +139,24 @@ const SERVICIOS_ORDEN = [
  */
 type Persona = readonly [nombre1: string, apellido1: string, apellido2?: string];
 
+// Personas inventadas.
 const TECNICOS: ReadonlyArray<Persona> = [
-  ['Cristian', 'Quiroz'],
-  ['Miguel', 'Mellado'],
-  ['Juan Carlos', 'Castillo'], // ¿"Juan Carlos" o "Juan" + 2º apellido "Castillo"?
-  ['Isidoro', 'Molina'],
-  ['Lucas', 'Vega'],
-  ['Rodrigo', 'Castillo'],
-  ['Sergio', 'Sepulveda'],
-  ['Felipe', 'Astroza'],
-  ['Paulina', 'Pino'],
-  ['Richard', 'Poveda'],
-  ['Francisco', 'Parra'],
-  ['Victor', 'Saez'],
-  ['Victor', 'Rivera'],
-  ['Yeihson', 'Cuevas'],
-  ['Javier', 'Arriaza'],
-  ['Sergio', 'Potter'],
-  ['Ricardo', 'Gomez'],
-  ['Manuel', 'Espinoza'],
-  ['Brian', 'Escobar'],
-  ['Daniela', 'Salcedo'],
-  ['Luis', 'Veloso'],
-  ['Christhofer', 'Villablanca'],
-  ['Jhon', 'Vega'],
-  ['Leonel', 'Veliz'],
-  ['Eduardo', 'Burnes'],
+  ['Bruno', 'Salinas'],
+  ['Andrea', 'Montecinos'],
+  ['José Luis', 'Herrera'],
+  ['Tomás', 'Aravena'],
+  ['Ignacia', 'Bravo'],
+  ['Matías', 'Cárdenas'],
+  ['Pablo', 'Urrutia'],
+  ['Valentina', 'Osorio'],
 ];
 
 const VENDEDORES: ReadonlyArray<Persona> = [
-  ['Paulina', 'Pino'],
-  ['Maria', 'Parra'],
-  ['Daniela', 'Salcedo'],
-  ['Ivanna', 'Burkhardt'],
-  ['Carla', 'Leal'],
-  ['Patricio', 'Manosalva'],
-  ['Carlos', 'Hurtado'],
-  ['Alexander', 'Cuevas'],
-  ['Crismaily', 'Sosa'],
-  ['Miguel', 'Barrientos'],
-  ['Eduardo', 'Burnes'],
-  ['Cristina', 'Sosa'],
+  ['Elena', 'Duarte'],
+  ['Gabriel', 'Navarrete'],
+  ['Florencia', 'Ibáñez'],
+  ['Simón', 'Carrasco'],
+  ['Antonia', 'Figueroa'],
 ];
 
 export async function sembrarCatalogos(prisma: PrismaClient): Promise<void> {
@@ -277,7 +251,7 @@ interface DelegadoPersona {
  * estas listas, donde cada persona aparece una vez, alcanza.
  *
  * Consecuencia de esa elección: si se corrige el corte de un nombre compuesto
- * ("Juan Carlos" + "Castillo" → "Juan" + "Carlos Castillo"), la fila vieja NO
+ * ("José Luis" + "Herrera" → "José" + "Luis Herrera"), la fila vieja NO
  * se reconoce como la misma persona. Si no tiene órdenes, se borra y se crea la
  * nueva —el resultado es el correcto—. Si tiene órdenes, se conserva y quedan
  * las dos: eso hay que resolverlo a mano, y el seed lo grita por consola en vez

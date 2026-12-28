@@ -42,10 +42,11 @@ PAYMENT_FILTER_CONFIG = {
     
     ### Otros
     "cliente_existe": {"label": "Cliente Existe", "type": "boolean", "options": ["Si", "No"]},
-    "entryUser": {"label": "Usuario Ingreso", "type": "list","options": ["ADMIN", "adminyfinanz", "CAJAVECINA", "canteras","consultoria","CSOSA","CVECINA",
-                                                                         "DESARROLLO COMERCIAL","DjangoSimulator","EJECUTIVA COMERCIAL","EJECUTIVO COMERCIAL",
-                                                                         "IOLIVOS","LACOBOQ","MPARRA","QUILLECO","scholomit","SOPORTEGN","SUPERVISOR OPERATIVO",
-                                                                         "tucahuep","USUARIOAPI"],}, 
+    "entryUser": {
+        "label": "Usuario Ingreso",
+        "type": "list",
+        "options": ["ADMIN", "API", "CAJA1", "CAJA2", "CAJAVECINA", "COMERCIAL", "FINANZAS", "SOPORTE"],
+    },
 
     ############# INPUTS
     "cliente_rut": {

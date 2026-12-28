@@ -1,0 +1,10 @@
+{
+  // Compila el seed para la imagen de producción. Va dentro de dist/ y después
+  // de `nest build`, que la borra entera.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../dist/seed",
+    "sourceMap": false
+  },
+  "include": ["seed.ts"]
+}

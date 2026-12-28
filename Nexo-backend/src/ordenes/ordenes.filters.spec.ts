@@ -199,9 +199,9 @@ describe('ORDEN_FILTERS', () => {
     });
 
     it('vendedor y técnico son relaciones distintas', () => {
-      expect(clausulas({ vendedor_apellido1: 'Pino', tecnico_apellido1: 'Quiroz' })).toEqual([
-        { vendedor: { apellido1: { contains: 'Pino', mode: 'insensitive' } } },
-        { tecnico: { apellido1: { contains: 'Quiroz', mode: 'insensitive' } } },
+      expect(clausulas({ vendedor_apellido1: 'Duarte', tecnico_apellido1: 'Salinas' })).toEqual([
+        { vendedor: { apellido1: { contains: 'Duarte', mode: 'insensitive' } } },
+        { tecnico: { apellido1: { contains: 'Salinas', mode: 'insensitive' } } },
       ]);
     });
   });

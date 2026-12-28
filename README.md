@@ -42,22 +42,10 @@ Requisitos: Docker y Docker Compose.
 ```bash
 cp .env.example .env
 docker compose up -d --build
-docker compose exec backend npm run prisma:deploy   # crea las tablas
-docker compose exec backend npm run prisma:seed     # usuarios, catálogos y datos de ejemplo
 ```
 
-El orden importa: sobre una base nueva, el seed falla si no se aplicaron antes
-las migraciones.
-
-> **Problema conocido:** en una máquina sin la imagen ya construida, el build del
-> frontend falla en `reflex init` (falta `greenlet`), porque `requirements.txt`
-> no fija las dependencias transitivas. Hasta que se corrija, agregar estas dos
-> líneas a `Nexo-frontend/requirements.txt`:
->
-> ```
-> SQLAlchemy==2.0.51
-> greenlet==3.5.4
-> ```
+El backend crea las tablas al arrancar y, si la base está vacía, siembra usuarios,
+catálogos y datos de ejemplo.
 
 Con el `.env.example` tal cual (`AUTH_MODE=demo`), http://localhost:3000 abre
 directo en el dashboard, sin login. También se puede entrar con `admin` / `admin`
@@ -118,8 +106,6 @@ Los módulos de la tabla funcionan de punta a punta. Lo que falta:
   pero la API no tiene esa ruta.
 - **Pocos datos de ejemplo:** el seed crea 6 clientes, 18 pagos y 14
   transferencias, pero ningún servicio ni orden.
-- **No está listo para exponerse a internet.** El login no limita intentos, y ni las
-  migraciones ni el seed funcionan dentro de la imagen de producción. Además, el backend debería rechazar `AUTH_MODE=demo` con
-  `NODE_ENV=production` y hoy lo acepta: en un servidor hay que usar
-  `AUTH_MODE=strict`.
+- **No está listo para exponerse a internet.** El login no limita intentos y con
+  `AUTH_MODE=demo` cualquiera entra sin login, también con `NODE_ENV=production`.
 - El frontend no tiene tests y el repo no tiene CI.

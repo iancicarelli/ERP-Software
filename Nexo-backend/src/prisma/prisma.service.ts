@@ -17,10 +17,13 @@ export class PrismaService
     await this.$disconnect();
   }
 
-  /** Ping barato para el healthcheck. No toca ninguna tabla del dominio. */
+  /**
+   * Ping barato para el healthcheck. Lee `usuarios` y no un `SELECT 1`: con la
+   * base conectada pero sin migrar, la API responde 500 a todo.
+   */
   async isHealthy(): Promise<boolean> {
     try {
-      await this.$queryRaw`SELECT 1`;
+      await this.$queryRaw`SELECT 1 FROM usuarios LIMIT 1`;
       return true;
     } catch (err) {
       this.logger.error(

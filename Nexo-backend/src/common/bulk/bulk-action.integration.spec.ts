@@ -119,7 +119,7 @@ const ORDEN = {
   causa: null,
   servicio: { id: 2, servicio: 'Internet 200 Megas' },
   vendedor: { nombre1: 'Ana', apellido1: 'Vera', apellido2: null },
-  tecnico: { nombre1: 'Cristian', apellido1: 'Quiroz', apellido2: null },
+  tecnico: { nombre1: 'Bruno', apellido1: 'Salinas', apellido2: null },
   zona: { id: 1, zona: 'Concepción' },
   sector: SECTOR,
   notas: [
@@ -420,7 +420,7 @@ describe('bulk-action sobre HTTP', () => {
       expect(primera).toBe(
         // Las coordenadas salen entrecomilladas: llevan una coma adentro.
         // Sin eso, un parser que use coma partiría la fila justo ahí.
-        '555;2026-08-01;Juan Huentelicán Soto;16.204.579-2;Sí;No;No;Internet 200 Megas;Concepción;Nonguén;"-36.82,-73.05";12000;Pagado;Sí;No;No;Abierta;2026-08-20T14:30;;Cristian Quiroz;en terreno',
+        '555;2026-08-01;Juan Huentelicán Soto;16.204.579-2;Sí;No;No;Internet 200 Megas;Concepción;Nonguén;"-36.82,-73.05";12000;Pagado;Sí;No;No;Abierta;2026-08-20T14:30;;Bruno Salinas;en terreno',
       );
     });
 

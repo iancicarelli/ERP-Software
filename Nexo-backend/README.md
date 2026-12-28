@@ -6,7 +6,8 @@ de una API Django REST Framework, que es contra el que se escribió el frontend.
 ## Correrlo
 
 Lo normal es levantar todo desde la raíz con Docker Compose (ver el
-[README principal](../README.md)). Dentro del contenedor:
+[README principal](../README.md)). Al arrancar, `docker-entrypoint.sh` aplica las
+migraciones y siembra si la base está vacía. Para hacerlo a mano:
 
 ```bash
 docker compose exec backend npm run prisma:deploy    # aplicar migraciones

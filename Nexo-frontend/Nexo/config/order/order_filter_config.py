@@ -14,7 +14,6 @@
 # (`prisma/seeds/catalogos.ts` lo dice en sus comentarios), así que las
 # etiquetas calzan carácter por carácter con lo que hay en la base y el backend
 # pudo volver a igualdad exacta (`ordenes.filters.ts`).
-from ..utils.vendedores_config import VENDEDORES
 from ..utils.estado_config import ESTADO
 from ..utils.orders.causas_orders_config import CAUSAS
 from ..utils.orders.elementos_orders_config import ELEMENTOS
@@ -298,12 +297,12 @@ ORDER_FILTER_CONFIG = {
         "vendedor_nombre1": {
             "label": "Vendedor: Nombre",
             "type": "search",
-            "placeholder": "Ej: Paulina"
+            "placeholder": "Ej: Elena"
         },
         "vendedor_apellido1": {
             "label": "Vendedor: Apellido P.",
             "type": "search",
-            "placeholder": "Ej: Pino"
+            "placeholder": "Ej: Duarte"
         },
         "vendedor_apellido2": {
             "label": "Vendedor: Apellido M.",
@@ -313,12 +312,12 @@ ORDER_FILTER_CONFIG = {
         "tecnico_nombre1": {
             "label": "Técnico: Nombre",
             "type": "search",
-            "placeholder": "Ej: Cristian"
+            "placeholder": "Ej: Bruno"
         },
         "tecnico_apellido1": {
             "label": "Técnico: Apellido P.",
             "type": "search",
-            "placeholder": "Ej: Quiroz"
+            "placeholder": "Ej: Salinas"
         },
         "tecnico_apellido2": {
             "label": "Técnico: Apellido M.",

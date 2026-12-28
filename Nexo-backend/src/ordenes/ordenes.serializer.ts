@@ -218,7 +218,7 @@ export function serializarOrdenDetalle(
 }
 
 /**
- * `"Cristian Quiroz"`. Exportada desde la Fase 9: la usan también el CSV y el
+ * `"Bruno Salinas"`. Exportada desde la Fase 9: la usan también el CSV y el
  * PDF de órdenes, que tienen que escribir el MISMO nombre que la tabla.
  *
  * Devuelve `null` —no `""`— si no hay persona asignada:

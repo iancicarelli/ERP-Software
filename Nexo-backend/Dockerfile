@@ -38,6 +38,7 @@ COPY . .
 # del contenedor (o reconstruir).
 RUN npx prisma generate
 EXPOSE 3001
+ENTRYPOINT ["sh", "/app/docker-entrypoint.sh"]
 CMD ["npm", "run", "start:dev"]
 
 
@@ -63,16 +64,17 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
-# --ignore-scripts: sin el CLI de `prisma` (devDependency) el postinstall de
-# @prisma/client no puede generar nada. El cliente ya generado se copia desde
-# `builder` en la línea siguiente.
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+# Con los scripts de instalación: descargan los motores de Prisma, que hacen
+# falta para migrar al arrancar, y generan el cliente. Tiene que ser acá y como
+# root: el usuario `node` no puede escribir en node_modules.
+RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
+COPY docker-entrypoint.sh ./
 
 # `node` es el usuario sin privilegios que ya trae la imagen oficial.
 USER node
 
 EXPOSE 3001
+ENTRYPOINT ["sh", "/app/docker-entrypoint.sh"]
 CMD ["node", "dist/main.js"]

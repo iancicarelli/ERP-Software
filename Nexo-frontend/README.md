@@ -38,10 +38,6 @@ reflex run
 
 La app queda disponible en `http://localhost:3000`.
 
-> `requirements.txt` no fija las dependencias transitivas y una instalación nueva
-> falla por falta de `greenlet`. La solución temporal está en el
-> [README principal](../README.md#levantar-el-entorno).
-
 ---
 
 ## Estructura de carpetas

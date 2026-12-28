@@ -50,9 +50,8 @@ AUTH_MODE=demo                            # or `strict` — MUST match the backe
 default from the old Django backend. If requests fail with connection errors, that fallback
 is usually why.
 
-`requirements.txt` pins only the two direct dependencies. A fresh install resolves
-SQLAlchemy 2.1, which no longer pulls in `greenlet`, and `reflex init` dies on import. Until
-the pins are added, `SQLAlchemy==2.0.51` + `greenlet==3.5.4` is the verified combination.
+`requirements.txt` pins every dependency, transitive ones included. Keep it that way: an
+unpinned SQLAlchemy 2.1 stopped pulling in `greenlet` and broke `reflex init` on fresh builds.
 
 `AUTH_MODE` (ROADMAP **D12**) decides whether the app requires a login. `strict` is the
 default and the historical behavior. `demo` lets anyone in without logging in — see

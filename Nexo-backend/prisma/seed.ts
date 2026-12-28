@@ -6,7 +6,14 @@
  *   docker compose exec backend npm run prisma:seed
  *
  * Todo lo de acá es idempotente: correrlo N veces deja la base igual que
- * correrlo una. Se puede encadenar detrás de `prisma migrate` sin pensarlo.
+ * correrlo una.
+ *
+ * Con `--si-vacia` (así lo llama `docker-entrypoint.sh` en cada arranque) no
+ * hace nada si ya hay usuarios. Importa: los catálogos se RECONCILIAN, así que
+ * sembrar en cada reinicio borraría los técnicos o sectores agregados a mano.
+ *
+ * Los clientes, pagos y transferencias de ejemplo no se siembran con
+ * NODE_ENV=production y AUTH_MODE=strict: esa es la instalación de una empresa.
  *
  *   · usuario admin y demo       (Fase 3 / AUTH_MODE=demo)
  *   · catálogos                  (Fase 4a) — datos reales de `config/utils/`
@@ -27,13 +34,22 @@ import { sembrarZonasSectores } from './seeds/zonas-sectores';
 const prisma = new PrismaClient();
 
 async function main(): Promise<void> {
-  await sembrarUsuarioAdmin(prisma);
-  await sembrarUsuarioDemo(prisma);
+  if (process.argv.includes('--si-vacia') && (await prisma.usuario.count()) > 0) {
+    console.log('· la base ya tiene usuarios: no se siembra');
+    return;
+  }
+
   await sembrarCatalogos(prisma);
   await sembrarZonasSectores(prisma);
-  // Va último: necesita los sectores ya sembrados para armar la dirección
-  // principal de sus clientes de prueba.
-  await sembrarPagosTransferencias(prisma);
+  // Después de los sectores: los necesita para armar la dirección principal de
+  // sus clientes de prueba.
+  if (process.env.NODE_ENV !== 'production' || process.env.AUTH_MODE === 'demo') {
+    await sembrarPagosTransferencias(prisma);
+  }
+  // Los usuarios van al final: son la marca que mira `--si-vacia`. Si algo de
+  // arriba falla, el próximo arranque vuelve a intentarlo completo.
+  await sembrarUsuarioDemo(prisma);
+  await sembrarUsuarioAdmin(prisma);
 }
 
 main()

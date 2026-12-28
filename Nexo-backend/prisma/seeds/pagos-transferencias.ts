@@ -97,29 +97,29 @@ const PAGOS: ReadonlyArray<{
   // Hoy — tres pagos, dos conciliados y uno suelto.
   { cliente: '16.204.579-2', ancla: 'hoy', credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2026, entry_user: 'ADMIN' },
   { cliente: '13.871.402-5', ancla: 'hoy', credit: 18990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2026, entry_user: 'CAJAVECINA' },
-  { cliente: null, ancla: 'hoy', credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETA', fiscal_year: 2026, entry_user: 'CVECINA' },
+  { cliente: null, ancla: 'hoy', credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETA', fiscal_year: 2026, entry_user: 'CAJAVECINA' },
 
   // Esta semana.
   { cliente: '19.553.118-K', ancla: 'semana', credit: 32990, voucher_type: 'INGRESO', document_type: 'BOLETAELECRS', fiscal_year: 2026, entry_user: 'ADMIN' },
-  { cliente: '12.006.744-1', ancla: 'semana', credit: 18990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2026, entry_user: 'SOPORTEGN' },
-  { cliente: null, ancla: 'semana', credit: 45000, voucher_type: 'TRASPASO', document_type: 'FCA', fiscal_year: 2026, entry_user: 'USUARIOAPI' },
+  { cliente: '12.006.744-1', ancla: 'semana', credit: 18990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2026, entry_user: 'SOPORTE' },
+  { cliente: null, ancla: 'semana', credit: 45000, voucher_type: 'TRASPASO', document_type: 'FCA', fiscal_year: 2026, entry_user: 'API' },
 
   // Este mes.
   { cliente: '17.442.905-8', ancla: 'mes', credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2026, entry_user: 'ADMIN' },
-  { cliente: '15.330.271-4', ancla: 'mes', credit: 15990, voucher_type: 'INGRESO', document_type: 'BOLETA', fiscal_year: 2026, entry_user: 'QUILLECO' },
+  { cliente: '15.330.271-4', ancla: 'mes', credit: 15990, voucher_type: 'INGRESO', document_type: 'BOLETA', fiscal_year: 2026, entry_user: 'CAJA1' },
   { cliente: '16.204.579-2', ancla: 'mes', credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2026, entry_user: 'ADMIN' },
-  { cliente: null, ancla: 'mes', credit: 12000, voucher_type: 'EGRESO', document_type: 'FVAELEC', fiscal_year: 2026, entry_user: 'adminyfinanz' },
+  { cliente: null, ancla: 'mes', credit: 12000, voucher_type: 'EGRESO', document_type: 'FVAELEC', fiscal_year: 2026, entry_user: 'FINANZAS' },
 
   // Histórico — fuera de los tres contadores del dashboard, y con años
   // fiscales distintos para que el filtro `fiscalYear` tenga algo que partir.
   { cliente: '13.871.402-5', ancla: 40, credit: 18990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2026, entry_user: 'CAJAVECINA' },
-  { cliente: '19.553.118-K', ancla: 75, credit: 32990, voucher_type: 'INGRESO', document_type: 'BOLETAELECRS', fiscal_year: 2026, entry_user: 'IOLIVOS' },
-  { cliente: '12.006.744-1', ancla: 130, credit: 18990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2025, entry_user: 'MPARRA' },
-  { cliente: null, ancla: 190, credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETA', fiscal_year: 2025, entry_user: 'tucahuep' },
-  { cliente: '17.442.905-8', ancla: 240, credit: 15990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2025, entry_user: 'LACOBOQ' },
-  { cliente: '15.330.271-4', ancla: 320, credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2025, entry_user: 'canteras' },
-  { cliente: '16.204.579-2', ancla: 400, credit: 22990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2024, entry_user: 'CSOSA' },
-  { cliente: null, ancla: 520, credit: 30000, voucher_type: 'TRASPASO', document_type: 'FCA', fiscal_year: 2024, entry_user: 'DjangoSimulator' },
+  { cliente: '19.553.118-K', ancla: 75, credit: 32990, voucher_type: 'INGRESO', document_type: 'BOLETAELECRS', fiscal_year: 2026, entry_user: 'CAJA2' },
+  { cliente: '12.006.744-1', ancla: 130, credit: 18990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2025, entry_user: 'CAJA1' },
+  { cliente: null, ancla: 190, credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETA', fiscal_year: 2025, entry_user: 'CAJA2' },
+  { cliente: '17.442.905-8', ancla: 240, credit: 15990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2025, entry_user: 'COMERCIAL' },
+  { cliente: '15.330.271-4', ancla: 320, credit: 24990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2025, entry_user: 'CAJA1' },
+  { cliente: '16.204.579-2', ancla: 400, credit: 22990, voucher_type: 'INGRESO', document_type: 'BOLETAELEC', fiscal_year: 2024, entry_user: 'FINANZAS' },
+  { cliente: null, ancla: 520, credit: 30000, voucher_type: 'TRASPASO', document_type: 'FCA', fiscal_year: 2024, entry_user: 'API' },
 ];
 
 // ── Transferencias ──────────────────────────────────────────────────────────

@@ -89,8 +89,8 @@ const ORDEN: OrdenConRelaciones = {
   estado: { id: 2, estado: 'Programado' },
   causa: { id: 5, causa: 'Falta de poda' },
   servicio: { id: 3, servicio: 'Plan Duo Superior' },
-  vendedor: { id: 7, nombre1: 'Paulina', apellido1: 'Pino', apellido2: null, activo: true, usuario_id: null },
-  tecnico: { id: 4, nombre1: 'Cristian', apellido1: 'Quiroz', apellido2: null, activo: true, usuario_id: null },
+  vendedor: { id: 7, nombre1: 'Elena', apellido1: 'Duarte', apellido2: null, activo: true, usuario_id: null },
+  tecnico: { id: 4, nombre1: 'Bruno', apellido1: 'Salinas', apellido2: null, activo: true, usuario_id: null },
   zona: { id: 1, zona: 'Concepción' },
   sector: { id: 3, sector: 'Nonguén', zona_id: 1 },
 };
@@ -137,7 +137,7 @@ describe('serializarOrdenTabla', () => {
       servicio_servicio: 'Plan Duo Superior',
       zona_str: 'Concepción',
       sector_str: 'Nonguén',
-      tecnico_str: 'Cristian Quiroz',
+      tecnico_str: 'Bruno Salinas',
     });
   });
 
@@ -204,8 +204,8 @@ describe('serializarOrdenDetalle', () => {
       estado_str: 'Programado',
       servicio_str: 'Plan Duo Superior',
       causa_str: 'Falta de poda',
-      vendedor_str: 'Paulina Pino',
-      tecnico_str: 'Cristian Quiroz',
+      vendedor_str: 'Elena Duarte',
+      tecnico_str: 'Bruno Salinas',
       zona_zona: 'Concepción',
       sector_sector: 'Nonguén',
       // y los de la tabla, para que ninguna vista dependa de quién la sirvió

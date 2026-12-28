@@ -43,10 +43,10 @@ const FILAS: Record<string, unknown[]> = {
   estadoOrden: [{ id: 1, estado: 'Instalado' }],
   causaOrden: [{ id: 1, causa: 'Falta de poste' }],
   tecnico: [
-    { id: 1, nombre1: 'Cristian', apellido1: 'Quiroz', apellido2: null, activo: true },
+    { id: 1, nombre1: 'Bruno', apellido1: 'Salinas', apellido2: null, activo: true },
   ],
   vendedor: [
-    { id: 1, nombre1: 'Paulina', apellido1: 'Pino', apellido2: null, activo: true },
+    { id: 1, nombre1: 'Elena', apellido1: 'Duarte', apellido2: null, activo: true },
   ],
 };
 

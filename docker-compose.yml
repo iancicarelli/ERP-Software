@@ -75,7 +75,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 15s
+      # Incluye migrar y sembrar la primera vez.
+      start_period: 60s
     networks:
       - nexo
 

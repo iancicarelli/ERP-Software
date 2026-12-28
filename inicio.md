@@ -15,24 +15,14 @@ cp .env.example .env      # solo la primera vez
 docker compose up -d
 ```
 
-> Si el build del frontend falla en `reflex init` con un error de `greenlet`, ver
-> el problema conocido en el [README](README.md#levantar-el-entorno).
-
 Eso levanta los tres servicios (`db`, `backend`, `frontend`). El
 `docker-compose.override.yml` se aplica solo y agrega lo de desarrollo: puertos
 publicados y hot-reload.
 
-La primera vez (o si borraste la base con `down -v`), crear las tablas y sembrar
-los usuarios, los catálogos y los datos de ejemplo:
-
-```bash
-docker compose exec backend npm run prisma:deploy
-docker compose exec backend npm run prisma:seed
-```
-
-El orden importa: sin las migraciones, el seed falla con `The table
-public.usuarios does not exist`. El seed es idempotente: si el usuario ya existe,
-no le cambia la contraseña.
+Al arrancar, el backend aplica las migraciones pendientes y, solo si la base está
+vacía, siembra los usuarios, los catálogos y los datos de ejemplo. Para volver a
+sembrar a mano sobre una base con datos: `docker compose exec backend npm run
+prisma:seed` (no cambia la contraseña de un usuario que ya existe).
 
 Comprobar que todo quedó arriba:
 
@@ -290,8 +280,9 @@ Modo producción (sin los overrides de desarrollo):
 docker compose -f docker-compose.yml up -d --build
 ```
 
-Antes, poner `AUTH_MODE=strict` en el `.env`. Este modo todavía no está completo:
-ni las migraciones ni el seed funcionan dentro de la imagen de producción.
+Antes, poner `AUTH_MODE=strict` en el `.env` y cambiar `JWT_SECRET`,
+`POSTGRES_PASSWORD` y `ADMIN_PASSWORD`. Sin `ADMIN_PASSWORD` el backend no arranca
+sobre una base vacía. En este modo no se cargan clientes ni pagos de ejemplo.
 
 ---
 

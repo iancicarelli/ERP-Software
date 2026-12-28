@@ -4,7 +4,7 @@
   "description": "Backend de Nexo ERP",
   "private": true,
   "scripts": {
-    "build": "nest build",
+    "build": "nest build && tsc -p prisma/tsconfig.build.json",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
@@ -18,7 +18,7 @@
     "test:cov": "jest --coverage"
   },
   "prisma": {
-    "seed": "ts-node --project prisma/tsconfig.json prisma/seed.ts"
+    "seed": "sh prisma/sembrar.sh"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -32,6 +32,7 @@
     "class-validator": "^0.15.1",
     "joi": "^17.13.3",
     "pdfmake": "^0.2.23",
+    "prisma": "^6.2.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
@@ -43,12 +44,17 @@
     "@types/node": "^22.10.2",
     "@types/pdfmake": "^0.3.3",
     "jest": "^30.4.2",
-    "prisma": "^6.2.0",
     "source-map-support": "^0.5.21",
     "ts-jest": "^29.4.12",
     "ts-loader": "^9.5.1",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.0",
+      "effect": "^3.22.1"
+    }
   }
 }
