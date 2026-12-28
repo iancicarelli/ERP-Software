@@ -1,12 +1,37 @@
 # Nexo ERP
 
-Sistema de gestión de clientes, servicios, órdenes de trabajo, pagos y transferencias.
+Panel de gestión para un proveedor de internet y TV: clientes, direcciones,
+servicios contratados, órdenes de trabajo en terreno, y conciliación de pagos y
+transferencias.
 
 | Componente | Stack | Directorio |
 |-----------|-------|-----------|
-| Frontend | Reflex (Python → React) | `Nexo-frontend/` |
-| Backend | NestJS (TypeScript) | `Nexo-backend/` |
+| Frontend | Reflex 0.8 (Python → React) | [`Nexo-frontend/`](Nexo-frontend/README.md) |
+| Backend | NestJS 11 · Prisma 6 · TypeScript | [`Nexo-backend/`](Nexo-backend/README.md) |
 | Base de datos | PostgreSQL 16 | contenedor `db` |
+| Entorno | Docker Compose | raíz |
+
+## Qué tiene de interesante
+
+El frontend se escribió contra una API Django REST Framework. El backend se
+rehízo en NestJS **respetando ese contrato**, así que el trabajo no fue un CRUD
+desde cero sino encajar en una interfaz que ya existía:
+
+- **Capa de compatibilidad DRF** — paginación `{count, next, previous, results}`,
+  errores por campo y JWT estilo SimpleJWT, resuelto una sola vez en
+  `src/common/`.
+- **Motor de filtros declarativo** — más de 100 parámetros de filtro, con
+  cuatro convenciones de nombres, descritos como datos por entidad. Listado y
+  selección masiva comparten el mismo mapa.
+- **Dashboard en un request** — 37 métricas que antes eran ~37 llamadas HTTP
+  salen de cinco consultas con `COUNT(*) FILTER`, una por tabla.
+- **Ingesta idempotente** de pagos y transferencias por clave natural:
+  reimportar un archivo actualiza en vez de duplicar.
+- **Acciones masivas** — CSV por streaming, sumas y órdenes de trabajo en PDF.
+- **Modo demo** — se recorre sin login, con presupuesto de tiempo y de requests
+  por visitante.
+
+El backend tiene 537 tests (28 suites, 93 % de líneas cubiertas).
 
 ---
 
@@ -15,55 +40,46 @@ Sistema de gestión de clientes, servicios, órdenes de trabajo, pagos y transfe
 Requisitos: Docker y Docker Compose.
 
 ```bash
-cp .env.example .env      # ajustar credenciales y JWT_SECRET
-docker compose up -d
-docker compose exec backend npm run prisma:seed   # crea el usuario admin
+cp .env.example .env
+docker compose up -d --build
+docker compose exec backend npm run prisma:deploy   # crea las tablas
+docker compose exec backend npm run prisma:seed     # usuarios, catálogos y datos de ejemplo
 ```
 
-Eso levanta los tres servicios. `docker-compose.override.yml` se aplica solo y
-agrega lo propio de desarrollo (puertos publicados, hot-reload).
+El orden importa: sobre una base nueva, el seed falla si no se aplicaron antes
+las migraciones.
 
-El login está activo: entrá en http://localhost:3000/login con el usuario que
-sembró el seed (`ADMIN_USERNAME` / `ADMIN_PASSWORD` del `.env`, por defecto
-`admin` / `admin`). El seed es idempotente — si el usuario ya existe no le
-cambia la contraseña.
+> **Problema conocido:** en una máquina sin la imagen ya construida, el build del
+> frontend falla en `reflex init` (falta `greenlet`), porque `requirements.txt`
+> no fija las dependencias transitivas. Hasta que se corrija, agregar estas dos
+> líneas a `Nexo-frontend/requirements.txt`:
+>
+> ```
+> SQLAlchemy==2.0.51
+> greenlet==3.5.4
+> ```
+
+Con el `.env.example` tal cual (`AUTH_MODE=demo`), http://localhost:3000 abre
+directo en el dashboard, sin login. También se puede entrar con `admin` / `admin`
+en http://localhost:3000/login.
 
 | Servicio | URL | Notas |
 |----------|-----|-------|
 | Frontend (UI) | http://localhost:3000 | lo que abre el navegador |
 | Frontend (estado Reflex) | http://localhost:8000 | websocket, uso interno |
 | Backend (API) | http://localhost:3001/api | |
-| PostgreSQL | `localhost:5433` | puerto configurable con `POSTGRES_HOST_PORT` |
+| PostgreSQL | `localhost:5433` | configurable con `POSTGRES_HOST_PORT` |
 
-> Si ya tenés un PostgreSQL corriendo en la máquina, cambiá `POSTGRES_HOST_PORT`
-> en `.env`. Eso no afecta la comunicación entre contenedores, que siempre usa
-> `db:5432`.
-
-### Comandos frecuentes
-
-```bash
-docker compose ps                    # estado y healthchecks
-docker compose logs -f backend       # logs de un servicio
-docker compose restart backend
-docker compose down                  # bajar (conserva los datos)
-docker compose down -v               # bajar Y BORRAR la base de datos
-docker compose build --no-cache      # reconstruir de cero
-```
-
-Modo producción (sin los overrides de desarrollo):
-
-```bash
-docker compose -f docker-compose.yml up -d
-```
+Credenciales, comandos frecuentes, ejemplos con `curl` y qué hacer si no se puede
+entrar: [`inicio.md`](inicio.md).
 
 ---
 
-## Cómo se comunican
+## Arquitectura
 
 El state de Reflex corre **server-side**: las llamadas HTTP al backend salen del
-contenedor `frontend`, no del navegador. Por eso dentro de Docker el frontend
-usa `API_BASE_URL=http://backend:3001/api`, resuelto por el DNS de la red de
-compose.
+contenedor `frontend`, no del navegador. Por eso no aparecen en la pestaña
+Network, y por eso el frontend usa `API_BASE_URL=http://backend:3001/api`.
 
 ```
 navegador ──> frontend:3000  (UI)
@@ -72,42 +88,38 @@ navegador ──> frontend:3000  (UI)
                     └─> backend:3001/api ──> db:5432
 ```
 
----
+## Módulos
 
-## Estado del proyecto
+| Módulo | Qué permite hoy |
+|--------|-----------------|
+| Dashboard | 37 métricas por período |
+| Clientes | alta, edición, baja, filtros, suma de deuda y CSV |
+| Direcciones | alta, edición y baja, desde la ficha del cliente |
+| Servicios | alta, edición, baja y filtros; el monto total del cliente se deriva de acá |
+| Órdenes de trabajo | alta, edición, notas, CSV y PDF |
+| Pagos | consulta, filtros, suma y CSV; se cargan por ingesta |
+| Transferencias | consulta, filtros, asignar cliente y voucher simulado; se cargan por ingesta |
 
-El frontend está construido. El backend cubre login real y los módulos de
-clientes, direcciones, servicios y órdenes de trabajo de punta a punta.
+La lista de endpoints está en [`Nexo-backend/README.md`](Nexo-backend/README.md).
 
-| Área | Endpoints |
-|------|-----------|
-| Salud | `GET /api/health` |
-| Autenticación | `POST /api/token/`, `/token/refresh/`, `/token/verify/` — el resto exige `Authorization: Bearer` |
-| Catálogos | `/zonas/`, `/sectores/`, `/elementos/`, `/causadebajas/`, `/servicios-ordenes/`, `/estados-ordenes/`, `/causas-ordenes/`, `/tecnicos-ordenes/`, `/vendedores-ordenes/` |
-| Clientes | `/clientes/` (GET, POST), `/clientes/{id}/` (GET, PUT, DELETE), `/clientes/all-ids/` |
-| Direcciones | `/direcciones/` (GET, POST), `/direcciones/{id}/` (GET, PUT, DELETE) |
-| Servicios | `/servicios/` (GET, POST), `/servicios/{id}/` (GET, PUT, DELETE) |
-| Órdenes | `/ordenes/` (GET, POST), `/ordenes/{id}/` (GET, PUT), `/ordenes/all-ids/` |
-| Notas de orden | `/notas-ordenes/` (GET `?orden_trabajo_id=`, POST) |
+> Una orden guarda los datos del cliente **como copia** y el vínculo con la ficha
+> se resuelve por RUT al guardar. Si el RUT no corresponde a nadie, la orden se
+> guarda igual y queda sin vincular: es una venta a alguien que todavía no está
+> dado de alta.
 
-Pagos y transferencias todavía no existen, así que esas tablas —y la parte del
-dashboard que cuenta sobre ellas— cargan vacías. Las acciones masivas
-(`bulk-action`: exportar CSV, imprimir la orden en PDF) tampoco. La hoja de ruta
-completa está en `ROADMAP.md` (git-ignored).
+## Estado y limitaciones
 
-> Una orden guarda los datos del cliente **como copia** (`rut`, `nombre1`,
-> `apellido1`, `email`, `tel`), y el vínculo con la ficha se resuelve por RUT al
-> guardar. Si el RUT no corresponde a ningún cliente, la orden se guarda igual y
-> queda sin vincular: es el caso de una venta a alguien que todavía no está dado
-> de alta.
+Los módulos de la tabla funcionan de punta a punta. Lo que falta:
 
-> Las zonas y los sectores del seed (`prisma/seeds/zonas-sectores.ts`) son 10
-> comunas del Biobío y La Araucanía con sus sectores reales. Editar ese archivo
-> y volver a correr el seed alcanza para cambiarlos: la función reconcilia y
-> borra lo que ya no está en la lista, salvo lo que tenga direcciones u órdenes
-> colgando, que se conserva y se avisa por consola. El resto de los catálogos
-> son los valores que el frontend tenía hardcodeados.
-
-> Al agregar una dependencia npm hay que reconstruir la imagen
-> (`docker compose up -d --build backend`): el bind mount de desarrollo solo
-> monta `src/` y `prisma/`, no `node_modules`.
+- **Métricas** (`/metrics`, `/tickets`) es una pantalla de relleno.
+- **Los vouchers son simulados.** No hay integración de facturación; el folio
+  sale con prefijo `SIM-` para que no se confunda con uno real.
+- **Eliminar una orden no funciona:** el botón existe en la ficha del cliente,
+  pero la API no tiene esa ruta.
+- **Pocos datos de ejemplo:** el seed crea 6 clientes, 18 pagos y 14
+  transferencias, pero ningún servicio ni orden.
+- **No está listo para exponerse a internet.** El login no limita intentos, y ni las
+  migraciones ni el seed funcionan dentro de la imagen de producción. Además, el backend debería rechazar `AUTH_MODE=demo` con
+  `NODE_ENV=production` y hoy lo acepta: en un servidor hay que usar
+  `AUTH_MODE=strict`.
+- El frontend no tiene tests y el repo no tiene CI.

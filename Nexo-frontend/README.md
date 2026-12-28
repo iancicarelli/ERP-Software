@@ -1,47 +1,46 @@
-# Nexo
+# Nexo — Frontend
 
-Panel administrativo para gestión de clientes, servicios, órdenes, pagos y transferencias. Construido con Reflex, que compila Python a React/Next.js.
+Panel administrativo para gestión de clientes, servicios, órdenes, pagos y transferencias. Construido con Reflex, que compila Python a React.
+
+Es uno de los tres servicios del repositorio: consume la API de [`Nexo-backend`](../Nexo-backend/README.md).
 
 ---
 
 ## Tecnologías
 
-- **[Reflex](https://reflex.dev/) 0.8.24** — framework Python → React/Next.js
-- **Python 3.10+**
+- **[Reflex](https://reflex.dev/) 0.8.24** — framework Python → React
+- **Python 3.11** (la versión de la imagen Docker)
 - **Pydantic** — validación de DTOs
 - **LocalStorage** — manejo de tokens de autenticación
 
 ---
 
-## Requisitos
-
-- Python 3.10 o superior
-- Node.js 18 o superior (Reflex lo usa internamente)
-- pip
-
----
-
 ## Instalación
 
-```bash
-# 1. Clonar el repositorio
-git clone <url-del-repo>
-cd Nexo-frontend
+Lo normal es levantar todo desde la raíz con Docker Compose (ver el
+[README principal](../README.md)). Para correr solo el frontend hace falta Python
+3.10 o superior y un backend accesible:
 
-# 2. Crear entorno virtual e instalar dependencias
+```bash
+# 1. Crear entorno virtual e instalar dependencias
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 3. Configurar variables de entorno
+# 2. Configurar variables de entorno
 cp .env.example .env
-# Editar .env con la URL del backend y otros valores necesarios
+# API_BASE_URL=http://localhost:3001/api
+# AUTH_MODE=demo          (tiene que coincidir con el del backend)
 
-# 4. Iniciar la aplicación
+# 3. Iniciar la aplicación
 reflex run
 ```
 
 La app queda disponible en `http://localhost:3000`.
+
+> `requirements.txt` no fija las dependencias transitivas y una instalación nueva
+> falla por falta de `greenlet`. La solución temporal está en el
+> [README principal](../README.md#levantar-el-entorno).
 
 ---
 
@@ -57,7 +56,7 @@ Nexo/
 │   ├── login.py              # Login (/login)
 │   ├── management/           # Módulos de clientes, servicios, pagos, transferencias y direcciones
 │   ├── work_orders/          # Módulo de órdenes de trabajo
-│   └── metrics/              # Métricas y dashboards Grafana
+│   └── metrics/              # Pantallas de relleno, sin datos todavía
 │
 ├── components/               # Componentes reutilizables
 │   ├── tables/               # Tabla genérica, paginación, selector de columnas
@@ -77,6 +76,11 @@ Nexo/
 │   ├── orders/               # Estados del módulo órdenes
 │   ├── payments/             # Estados del módulo pagos
 │   ├── transfers/            # Estados del módulo transferencias
+│   ├── addresses/            # Estados de direcciones
+│   ├── index/                # IndexState: métricas del dashboard
+│   ├── base/                 # Selección y acciones masivas
+│   ├── detail/               # GenericDetailState: base de las fichas
+│   ├── filters/ relations/   # Opciones de filtros y selects relacionales
 │   └── cache/                # CacheSignalState: invalidación de datos
 │
 ├── dtos/                     # Modelos Pydantic (Data Transfer Objects)
@@ -122,8 +126,11 @@ AuthState
 | `/login` | Autenticación |
 | `/client` | Listado de clientes |
 | `/client/detail` | Detalle y edición de cliente |
-| `/orders` | Órdenes de trabajo |
-| `/service` | Servicios |
+| `/client/add` | Alta de cliente |
+| `/direction/detail`, `/direction/add` | Direcciones de un cliente |
+| `/orders`, `/order/detail`, `/order/add` | Órdenes de trabajo |
+| `/service`, `/service/detail`, `/service/add` | Servicios |
+| `/management` | Menú de los módulos de gestión |
 | `/payments` | Pagos |
 | `/transfers` | Transferencias |
-| `/metrics` | Métricas (Grafana embebido) |
+| `/metrics`, `/tickets` | Métricas — pantalla de relleno |

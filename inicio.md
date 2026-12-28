@@ -1,7 +1,8 @@
 # Inicio rápido — Nexo ERP
 
-Todo lo necesario para levantar el proyecto y entrar. Proyecto privado: las
-credenciales de desarrollo están acá a propósito.
+Todo lo necesario para levantar el proyecto y entrar. Las credenciales que
+aparecen acá son solo de desarrollo local y coinciden con las de `.env.example`:
+el repositorio es público, así que no sirven para ningún entorno real.
 
 ---
 
@@ -10,20 +11,28 @@ credenciales de desarrollo están acá a propósito.
 Requisitos: Docker y Docker Compose. Desde la raíz del repo:
 
 ```bash
+cp .env.example .env      # solo la primera vez
 docker compose up -d
 ```
+
+> Si el build del frontend falla en `reflex init` con un error de `greenlet`, ver
+> el problema conocido en el [README](README.md#levantar-el-entorno).
 
 Eso levanta los tres servicios (`db`, `backend`, `frontend`). El
 `docker-compose.override.yml` se aplica solo y agrega lo de desarrollo: puertos
 publicados y hot-reload.
 
-La primera vez (o si borraste la base con `down -v`), sembrar el usuario admin:
+La primera vez (o si borraste la base con `down -v`), crear las tablas y sembrar
+los usuarios, los catálogos y los datos de ejemplo:
 
 ```bash
+docker compose exec backend npm run prisma:deploy
 docker compose exec backend npm run prisma:seed
 ```
 
-El seed es idempotente: si el usuario ya existe, no le cambia la contraseña.
+El orden importa: sin las migraciones, el seed falla con `The table
+public.usuarios does not exist`. El seed es idempotente: si el usuario ya existe,
+no le cambia la contraseña.
 
 Comprobar que todo quedó arriba:
 
@@ -39,7 +48,9 @@ curl -s http://localhost:3001/api/health   # {"status":"ok","service":"nexo-back
 **Abrí 👉 http://localhost:3000** — sin login.
 
 El `.env` viene con `AUTH_MODE=demo`, que deja usar la aplicación sin
-autenticarse. Caés directo en el Dashboard con todos los datos cargados.
+autenticarse. Caés directo en el Dashboard. El seed carga 6 clientes, 18 pagos y
+14 transferencias; servicios y órdenes arrancan vacíos, así que esas tarjetas
+muestran 0 hasta que cargues alguno.
 
 **La demo caduca.** Cada navegador recibe un presupuesto y, cuando se agota, la
 app manda a `/login` con un aviso que lo explica:
@@ -85,9 +96,10 @@ AUTH_MODE=strict
 y `docker compose up -d` (un `restart` **no** alcanza: no relee el `.env`). Con
 eso vuelve el comportamiento de siempre — sin token, 401 y a `/login`.
 
-> El backend **se niega a arrancar** con `AUTH_MODE=demo` y
-> `NODE_ENV=production`. Esto es una puerta abierta con temporizador, no
-> autenticación.
+> **No uses `demo` en un servidor.** Es una puerta abierta con temporizador, no
+> autenticación: el visitante anónimo también puede editar y borrar. El backend
+> debería negarse a arrancar con `AUTH_MODE=demo` y `NODE_ENV=production`, pero
+> esa validación hoy no funciona y arranca igual.
 
 ---
 
@@ -275,8 +287,11 @@ docker compose up -d --build frontend  # tras tocar requirements.txt
 Modo producción (sin los overrides de desarrollo):
 
 ```bash
-docker compose -f docker-compose.yml up -d
+docker compose -f docker-compose.yml up -d --build
 ```
+
+Antes, poner `AUTH_MODE=strict` en el `.env`. Este modo todavía no está completo:
+ni las migraciones ni el seed funcionan dentro de la imagen de producción.
 
 ---
 

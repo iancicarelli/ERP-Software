@@ -10,12 +10,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ERP-Software/                 ← repo root, docker-compose lives here
 ├── Nexo-frontend/            ← THIS package — Reflex admin panel
 ├── Nexo-backend/             ← NestJS 11 + Prisma 6 + PostgreSQL 16
-└── ROADMAP.md                ← build plan, API contract, phase status
+└── ROADMAP.md                ← build plan, API contract, phase status (git-ignored)
 ```
 
 **`ROADMAP.md` at the repo root is the source of truth for the API contract** (§3) and for
 what the backend does and does not implement yet (§5). Read it before assuming an endpoint
-exists — several modules the frontend calls are still unbuilt.
+exists. One call has no backend route: `DELETE /ordenes/{id}/`, fired by the delete button in
+the client's orders table (`client_table_order_state.py`). Everything else is implemented. `ROADMAP.md` is git-ignored, so in
+a fresh clone it is missing: use `Nexo-backend/README.md` for the endpoint list instead.
 
 ## Commands
 
@@ -48,6 +50,10 @@ AUTH_MODE=demo                            # or `strict` — MUST match the backe
 default from the old Django backend. If requests fail with connection errors, that fallback
 is usually why.
 
+`requirements.txt` pins only the two direct dependencies. A fresh install resolves
+SQLAlchemy 2.1, which no longer pulls in `greenlet`, and `reflex init` dies on import. Until
+the pins are added, `SQLAlchemy==2.0.51` + `greenlet==3.5.4` is the verified combination.
+
 `AUTH_MODE` (ROADMAP **D12**) decides whether the app requires a login. `strict` is the
 default and the historical behavior. `demo` lets anyone in without logging in — see
 *Demo mode* below. **The frontend and the backend read the same variable and it must have the
@@ -76,7 +82,7 @@ written in Python.
 
 | Module | Route(s) | Table state | Detail state |
 |--------|----------|-------------|--------------|
-| Dashboard / Landing | `/` | `IndexState` (+ `index_*_state.py`) | — |
+| Dashboard / Landing | `/` | `IndexState` | — |
 | Management menu | `/management` | — | — |
 | Clientes | `/client`, `/client/detail`, `/client/add` | `ClientTableState` | `ClientDetailState`, `ClientAddState` |
 | Servicios | `/service`, `/service/detail`, `/service/add` | `ServiceTableState` | `ServiceDetailState` |
@@ -184,6 +190,8 @@ participates** — this is not the frontend pretending to be authenticated (ROAD
 - `/login` offers an **"Entrar sin iniciar sesión"** link only while `puede_entrar_sin_login`
   is true — i.e. never after the demo expired, since that would be a button to skip the limit
   that just kicked in.
+- ⚠️ `demo` with `NODE_ENV=production` is meant to be rejected at backend startup, but the
+  Joi rule does not work and it boots open (ROADMAP §10). Don't rely on it.
 - The sidebar reads `nombre_visible` / `rol_visible`, not `logged_in_user`: in demo mode nobody
   is logged in and the avatar would render blank.
 
