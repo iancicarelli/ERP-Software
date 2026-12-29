@@ -28,6 +28,9 @@ desde cero sino encajar en una interfaz que ya existía:
 - **Ingesta idempotente** de pagos y transferencias por clave natural:
   reimportar un archivo actualiza en vez de duplicar.
 - **Acciones masivas** — CSV por streaming, sumas y órdenes de trabajo en PDF.
+- **Roles** — administrador, finanzas, vendedor y técnico, cada uno con sus pantallas
+  y permisos; el técnico solo ve las órdenes que tiene asignadas
+- **Usuarios** — un administrador crea cuentas, cambia roles y las desactiva
 - **Modo demo** — se recorre sin login, con presupuesto de tiempo y de requests
   por visitante.
 
@@ -54,7 +57,7 @@ en http://localhost:3000/login.
 | Servicio | URL | Notas |
 |----------|-----|-------|
 | Frontend (UI) | http://localhost:3000 | lo que abre el navegador |
-| Frontend (estado Reflex) | http://localhost:8000 | websocket, uso interno |
+| Frontend (estado Reflex) | http://localhost:8000 | websocket, solo en desarrollo |
 | Backend (API) | http://localhost:3001/api | |
 | PostgreSQL | `localhost:5433` | configurable con `POSTGRES_HOST_PORT` |
 

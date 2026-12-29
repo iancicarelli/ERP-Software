@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Put,
   Query,
@@ -14,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 
+import { AuthenticatedUser, CurrentUser, Roles, RolesPorAccion, TODOS_LOS_ROLES } from '../auth';
 import {
   accionNoSoportada,
   BulkActionDto,
@@ -25,6 +27,7 @@ import {
   PaginationParams,
   RawQuery,
 } from '../common';
+import { OrdenAvanceDto } from './dto/orden-avance.dto';
 import { OrdenWriteDto } from './dto/orden.dto';
 import { OrdenesService } from './ordenes.service';
 
@@ -52,19 +55,27 @@ import { OrdenesService } from './ordenes.service';
  * como un entero y el `ParseIntPipe` devolvería un 400.
  * ============================================================================
  */
+@Roles(...TODOS_LOS_ROLES)
 @Controller('ordenes')
 export class OrdenesController {
   constructor(private readonly ordenes: OrdenesService) {}
 
   @Get()
-  async listar(@Query() query: RawQuery, @Pagination() pagina: PaginationParams) {
-    const [count, resultados] = await this.ordenes.listar(query, pagina);
+  async listar(
+    @Query() query: RawQuery,
+    @Pagination() pagina: PaginationParams,
+    @CurrentUser() usuario?: AuthenticatedUser,
+  ) {
+    const [count, resultados] = await this.ordenes.listar(query, pagina, usuario);
     return paginated(count, resultados);
   }
 
   @Get('all-ids')
-  async todosLosIds(@Query() query: RawQuery) {
-    return { ids: await this.ordenes.todosLosIds(query) };
+  async todosLosIds(
+    @Query() query: RawQuery,
+    @CurrentUser() usuario?: AuthenticatedUser,
+  ) {
+    return { ids: await this.ordenes.todosLosIds(query, usuario) };
   }
 
   /**
@@ -77,11 +88,13 @@ export class OrdenesController {
    * `comoAdjunto()`: el nombre que baja al disco del usuario sale del header
    * `Content-Disposition`, no del frontend.
    */
+  @RolesPorAccion({ exportar_ordenes_csv: ['admin', 'finanzas'] })
   @Post('bulk-action')
   @HttpCode(HttpStatus.OK)
   async bulkAction(
     @Body() dto: BulkActionDto,
     @Res({ passthrough: true }) res: Response,
+    @CurrentUser() usuario?: AuthenticatedUser,
   ): Promise<StreamableFile> {
     switch (dto.action) {
       case 'exportar_ordenes_csv':
@@ -92,7 +105,7 @@ export class OrdenesController {
         // El `await` va ANTES de tocar los headers a propósito: `imprimir()`
         // valida el tope y la existencia de las órdenes, y si falla tiene que
         // poder responder un JSON de error — no un PDF roto con nombre.
-        const pdf = await this.ordenes.imprimir(dto.selected_ids);
+        const pdf = await this.ordenes.imprimir(dto.selected_ids, usuario);
 
         comoAdjunto(
           res,
@@ -108,20 +121,36 @@ export class OrdenesController {
   }
 
   @Get(':id')
-  obtener(@Param('id', ParseIntPipe) id: number) {
-    return this.ordenes.obtener(id);
+  obtener(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() usuario?: AuthenticatedUser,
+  ) {
+    return this.ordenes.obtener(id, usuario);
   }
 
+  @Roles('admin', 'vendedor')
   @Post()
   crear(@Body() dto: OrdenWriteDto) {
     return this.ordenes.crear(dto);
   }
 
+  @Roles('admin', 'vendedor')
   @Put(':id')
   // Devuelve el objeto completo: el frontend lo reasigna al DTO
   // (`self.orden = OrderDetailDTO(**data)`).
   actualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: OrdenWriteDto) {
     return this.ordenes.actualizar(id, dto);
+  }
+
+  /** El avance del trabajo en terreno: es lo único que edita un técnico. */
+  @Roles('admin', 'vendedor', 'tecnico')
+  @Patch(':id')
+  registrarAvance(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: OrdenAvanceDto,
+    @CurrentUser() usuario?: AuthenticatedUser,
+  ) {
+    return this.ordenes.registrarAvance(id, dto, usuario);
   }
 }
 

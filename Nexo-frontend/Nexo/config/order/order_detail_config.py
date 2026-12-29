@@ -275,3 +275,10 @@ FIELDS_ORDER_ESTADO = [
         "type": "boolean",
     },
 ]
+
+# Lo único que edita un técnico: los campos de `PATCH /ordenes/{id}/`.
+FIELDS_ORDER_AVANCE = [
+    campo
+    for campo in FIELDS_ORDER_ESTADO
+    if campo["key"] in ("estado_str", "fecha_programado", "fecha_instalado", "observacion")
+]

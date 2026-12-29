@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 
+import { Roles, RolesPorAccion, TODOS_LOS_ROLES } from '../auth';
 import {
   accionNoSoportada,
   BulkActionDto,
@@ -48,6 +49,7 @@ import { ClienteWriteDto } from './dto/cliente.dto';
  * parsear "all-ids" como entero.
  * ============================================================================
  */
+@Roles(...TODOS_LOS_ROLES)
 @Controller('clientes')
 export class ClientesController {
   constructor(private readonly clientes: ClientesService) {}
@@ -81,6 +83,7 @@ export class ClientesController {
    * error. Con `@Res()` a secas, Nest se desentiende de la respuesta y un error
    * quedaría colgado.
    */
+  @RolesPorAccion({ exportar_clientes_csv: ['admin', 'finanzas'] })
   @Post('bulk-action')
   @HttpCode(HttpStatus.OK)
   async bulkAction(
@@ -105,12 +108,14 @@ export class ClientesController {
     return this.clientes.obtener(id);
   }
 
+  @Roles('admin', 'vendedor')
   @Post()
   // 201 es el default de Nest para POST y además lo que el frontend compara.
   crear(@Body() dto: ClienteWriteDto) {
     return this.clientes.crear(dto);
   }
 
+  @Roles('admin', 'vendedor')
   @Put(':id')
   // Devuelve el objeto completo actualizado: el frontend lo reasigna al DTO
   // (`self.cliente = ClientDetailDTO(**data)`), no solo lee el status.
@@ -118,6 +123,7 @@ export class ClientesController {
     return this.clientes.actualizar(id, dto);
   }
 
+  @Roles('admin')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   eliminar(@Param('id', ParseIntPipe) id: number): Promise<void> {

@@ -2,7 +2,7 @@ import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import { AuthService } from './auth.service';
-import { ACCESS_TOKEN, AuthenticatedUser, JwtPayload } from './auth.types';
+import { AuthenticatedUser } from './auth.types';
 import { DemoSessionService } from './demo-session.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { Public } from './public.decorator';
@@ -17,15 +17,7 @@ import { Public } from './public.decorator';
  * ============================================================================
  */
 
-const PAYLOAD: JwtPayload = {
-  token_type: 'access',
-  user_id: 7,
-  username: 'admin',
-  is_staff: true,
-  jti: 'jti-1',
-  iat: 0,
-  exp: 0,
-};
+const USUARIO: AuthenticatedUser = { id: 7, username: 'admin', rol: 'admin', sid: 'sesion-1' };
 
 class ControladorProtegido {
   handler(): void {}
@@ -62,10 +54,10 @@ function contextoDe(
   } as unknown as ExecutionContext;
 }
 
-const USUARIO_DEMO: AuthenticatedUser = { id: 2, username: 'demo', is_staff: false };
+const USUARIO_DEMO: AuthenticatedUser = { id: 2, username: 'demo', rol: 'admin', sid: null };
 
 describe('JwtAuthGuard', () => {
-  let decode: jest.Mock;
+  let autenticar: jest.Mock;
   let consumir: jest.Mock;
   let demoHabilitado: boolean;
   let guard: JwtAuthGuard;
@@ -84,11 +76,11 @@ describe('JwtAuthGuard', () => {
   beforeEach(() => {
     headersDeRespuesta = {};
     demoHabilitado = false;
-    decode = jest.fn().mockResolvedValue(PAYLOAD);
+    autenticar = jest.fn().mockResolvedValue(USUARIO);
     consumir = jest
       .fn()
       .mockReturnValue({ requestsRestantes: 299, segundosRestantes: 900 });
-    guard = new JwtAuthGuard(new Reflector(), { decode } as unknown as AuthService, demoDoble());
+    guard = new JwtAuthGuard(new Reflector(), { autenticar } as unknown as AuthService, demoDoble());
   });
 
   describe('rutas públicas', () => {
@@ -96,7 +88,7 @@ describe('JwtAuthGuard', () => {
       const contexto = contextoDe({ headers: {} }, ControladorPublico);
 
       await expect(guard.canActivate(contexto)).resolves.toBe(true);
-      expect(decode).not.toHaveBeenCalled();
+      expect(autenticar).not.toHaveBeenCalled();
     });
   });
 
@@ -107,15 +99,15 @@ describe('JwtAuthGuard', () => {
       };
 
       await expect(guard.canActivate(contextoDe(request))).resolves.toBe(true);
-      expect(request.user).toEqual({ id: 7, username: 'admin', is_staff: true });
+      expect(request.user).toEqual(USUARIO);
     });
 
-    it('exige que el token sea de tipo `access`', async () => {
+    it('verifica el token sin el esquema', async () => {
       await guard.canActivate(
         contextoDe({ headers: { authorization: 'Bearer abc.def.ghi' } }),
       );
 
-      expect(decode).toHaveBeenCalledWith('abc.def.ghi', ACCESS_TOKEN);
+      expect(autenticar).toHaveBeenCalledWith('abc.def.ghi');
     });
 
     it('acepta el esquema en cualquier capitalización', async () => {
@@ -150,11 +142,11 @@ describe('JwtAuthGuard', () => {
       await expect(guard.canActivate(contexto)).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
-      expect(decode).not.toHaveBeenCalled();
+      expect(autenticar).not.toHaveBeenCalled();
     });
 
     it('propaga el 401 del servicio cuando el token no verifica', async () => {
-      decode.mockRejectedValue(new UnauthorizedException('El token es inválido o expiró.'));
+      autenticar.mockRejectedValue(new UnauthorizedException('El token es inválido o expiró.'));
       const contexto = contextoDe({ headers: { authorization: 'Bearer roto' } });
 
       await expect(guard.canActivate(contexto)).rejects.toBeInstanceOf(
@@ -173,7 +165,7 @@ describe('JwtAuthGuard', () => {
 
       await expect(guard.canActivate(contextoDe(request))).resolves.toBe(true);
       expect(request.user).toEqual(USUARIO_DEMO);
-      expect(decode).not.toHaveBeenCalled();
+      expect(autenticar).not.toHaveBeenCalled();
     });
 
     it('publica el presupuesto restante en los headers de respuesta', async () => {
@@ -213,7 +205,7 @@ describe('JwtAuthGuard', () => {
     // request "funcionaría", el auto-refresh del frontend nunca se dispararía y
     // el usuario logueado pasaría a ver la app como visitante sin enterarse.
     it('un token inválido sigue siendo 401 — no cae en la sesión anónima', async () => {
-      decode.mockRejectedValue(new UnauthorizedException('El token es inválido o expiró.'));
+      autenticar.mockRejectedValue(new UnauthorizedException('El token es inválido o expiró.'));
 
       await expect(
         guard.canActivate(contextoDe({ headers: { authorization: 'Bearer roto' } })),

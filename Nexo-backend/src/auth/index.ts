@@ -10,3 +10,5 @@ export * from './demo-session.service';
 export * from './jwt-auth.guard';
 export * from './password';
 export * from './public.decorator';
+export * from './roles.decorator';
+export * from './roles.guard';

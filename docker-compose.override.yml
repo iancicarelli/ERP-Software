@@ -39,6 +39,14 @@ services:
     command: ["npm", "run", "start:dev"]
 
   frontend:
+    build:
+      # La etapa `runtime` trae la interfaz ya compilada; `dev` la recompila con
+      # cada cambio.
+      target: dev
+    ports:
+      # Backend propio de Reflex (websocket de estado). En desarrollo va aparte
+      # y el navegador se conecta directo.
+      - "${REFLEX_BACKEND_PORT:-8000}:${REFLEX_BACKEND_PORT:-8000}"
     volumes:
       # Solo el código de la app. NO montar todo ./Nexo-frontend: taparía el
       # .web/ construido en la imagen y arrastraría el venv/ del host (que es
@@ -46,4 +54,10 @@ services:
       - ./Nexo-frontend/Nexo:/app/Nexo
       - ./Nexo-frontend/rxconfig.py:/app/rxconfig.py
       - ./Nexo-frontend/assets:/app/assets
-    command: ["reflex", "run", "--env", "dev", "--backend-host", "0.0.0.0"]
+    command:
+      - reflex
+      - run
+      - --env=dev
+      - --backend-host=0.0.0.0
+      - --frontend-port=${FRONTEND_PORT:-3000}
+      - --backend-port=${REFLEX_BACKEND_PORT:-8000}

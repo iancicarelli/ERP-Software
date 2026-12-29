@@ -2,14 +2,12 @@ import * as Joi from 'joi';
 
 import { ZONA_POR_DEFECTO, zonaHorariaValida } from '../dashboard/dashboard.periodos';
 
+const JWT_SECRET_DE_EJEMPLO = 'cambiar_esto_por_un_secreto_largo_y_aleatorio';
+
 /**
  * Validación del entorno. Se ejecuta al arrancar: si falta o está mal una
  * variable, el proceso muere con un mensaje claro en vez de fallar más tarde
  * con un error opaco de conexión o de firma de JWT.
- *
- * Las variables JWT_* todavía no las usa nadie (la Fase 3 monta el auth), pero
- * ya vienen en `.env.example` y en `docker-compose.yml`, así que se validan
- * acá para que el contrato del entorno sea uno solo.
  */
 export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string()
@@ -20,7 +18,20 @@ export const envValidationSchema = Joi.object({
 
   DATABASE_URL: Joi.string().uri({ scheme: ['postgresql', 'postgres'] }).required(),
 
-  JWT_SECRET: Joi.string().min(16).required(),
+  // El de ejemplo es público: está en el repo. En desarrollo se tolera para que
+  // `cp .env.example .env` alcance; en producción permitiría firmarse un token
+  // de administrador.
+  JWT_SECRET: Joi.string()
+    .min(32)
+    .required()
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.string().invalid(JWT_SECRET_DE_EJEMPLO).messages({
+        'any.invalid':
+          'JWT_SECRET sigue siendo el de .env.example. Generá uno propio: ' +
+          'openssl rand -base64 48',
+      }),
+    }),
   JWT_ACCESS_EXPIRES_IN: Joi.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
 

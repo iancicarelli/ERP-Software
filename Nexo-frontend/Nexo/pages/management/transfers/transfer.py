@@ -112,14 +112,17 @@ def render_row(transferencia: TransferenciaDTO) -> list[rx.Component]:
                         size="2",
                         white_space="normal",   # allow wrap
                     ),
-                    rx.button(
-                        rx.icon("user-plus", size=12),
-                        "Asignar",
-                        size="1",
-                        variant="ghost",
-                        color_scheme="indigo",
-                        on_click=lambda: TransferAssignClientState.open_dialog(
-                            transferencia.id
+                    rx.cond(
+                        AuthState.puede_finanzas,
+                        rx.button(
+                            rx.icon("user-plus", size=12),
+                            "Asignar",
+                            size="1",
+                            variant="ghost",
+                            color_scheme="indigo",
+                            on_click=lambda: TransferAssignClientState.open_dialog(
+                                transferencia.id
+                            ),
                         ),
                     ),
                 ),
@@ -427,21 +430,24 @@ def transfers_page() -> rx.Component:
                 rx.fragment(),
             ),
 
-            action_bar(
-                selected_count=rx.cond(
-                    TransferActionsState.select_all_mode,
-                    TransferTableState.total_count,
-                    TransferActionsState.selected_ids.length(),
+            rx.cond(
+                AuthState.puede_finanzas,
+                action_bar(
+                    selected_count=rx.cond(
+                        TransferActionsState.select_all_mode,
+                        TransferTableState.total_count,
+                        TransferActionsState.selected_ids.length(),
+                    ),
+                    selected_action=TransferActionsState.selected_action,
+                    actions_loading=TransferActionsState.actions_loading,
+                    actions=[
+                        {"value": "generar_voucher", "label": "Generar Voucher"},
+                        {"value": "eliminar_voucher", "label": "Eliminar Voucher"},
+                    ],
+                    on_action_change=TransferActionsState.set_selected_action,
+                    on_ejecutar=TransferActionsState.ejecutar_accion,
+                    on_clear=TransferActionsState.clear_selection,
                 ),
-                selected_action=TransferActionsState.selected_action,
-                actions_loading=TransferActionsState.actions_loading,
-                actions=[
-                    {"value": "generar_voucher", "label": "Generar Voucher"},
-                    {"value": "eliminar_voucher", "label": "Eliminar Voucher"},
-                ],
-                on_action_change=TransferActionsState.set_selected_action,
-                on_ejecutar=TransferActionsState.ejecutar_accion,
-                on_clear=TransferActionsState.clear_selection,
             ),
 
             generic_table(

@@ -18,13 +18,10 @@ class ClientDropdownState(APIState):
 
     _sectores_raw: list[dict] = []
 
-    # Cache TTL (compartido entre instancias) para catálogos casi estáticos.
-    _dropdown_cache_ts: ClassVar[dict] = {}
+    # Cache TTL para catálogos casi estáticos. Es de cada sesión, igual que las
+    # opciones: si fuera compartido, el segundo usuario vería listas vacías.
+    _dropdown_cache_ts: dict = {}
     _DROPDOWN_TTL: ClassVar[int] = 600  # 10 minutos
-
-    @classmethod
-    def invalidate_dropdown_cache(cls):
-        cls._dropdown_cache_ts.clear()
 
     @staticmethod
     def get_id_by_label(options: list[list[str]], label: str) -> int:
@@ -72,7 +69,7 @@ class ClientDropdownState(APIState):
 
     async def load_causas_baja(self):
         now = time.time()
-        if now - self.__class__._dropdown_cache_ts.get("causas_baja", 0) < self._DROPDOWN_TTL:
+        if now - self._dropdown_cache_ts.get("causas_baja", 0) < self._DROPDOWN_TTL:
             return
         self.loading_causas_baja = True
         try:
@@ -84,7 +81,7 @@ class ClientDropdownState(APIState):
                     item_label = str(item.get("causa", "Sin nombre"))
                     opciones.append([item_id, item_label])
             self.causas_baja_options = opciones
-            self.__class__._dropdown_cache_ts["causas_baja"] = time.time()
+            self._dropdown_cache_ts["causas_baja"] = time.time()
         except Exception as e:
             print(f"Excepcion cargando causas de baja: {e}")
         finally:
@@ -92,7 +89,7 @@ class ClientDropdownState(APIState):
 
     async def load_sectores(self):
         now = time.time()
-        if now - self.__class__._dropdown_cache_ts.get("sectores", 0) < self._DROPDOWN_TTL:
+        if now - self._dropdown_cache_ts.get("sectores", 0) < self._DROPDOWN_TTL:
             return
         self.loading_sectores = True
         try:
@@ -106,7 +103,7 @@ class ClientDropdownState(APIState):
                 opciones.append([item_id, item_label])
             self.sectores_options = opciones
             self.sectores_filtrados_options = list(opciones)
-            self.__class__._dropdown_cache_ts["sectores"] = time.time()
+            self._dropdown_cache_ts["sectores"] = time.time()
         except Exception as e:
             print(f"Excepcion cargando sectores: {e}")
         finally:
@@ -114,7 +111,7 @@ class ClientDropdownState(APIState):
 
     async def load_zonas(self):
         now = time.time()
-        if now - self.__class__._dropdown_cache_ts.get("zonas", 0) < self._DROPDOWN_TTL:
+        if now - self._dropdown_cache_ts.get("zonas", 0) < self._DROPDOWN_TTL:
             return
         self.loading_zonas = True
         try:
@@ -126,7 +123,7 @@ class ClientDropdownState(APIState):
                     item_label = str(item.get("zona", "Sin nombre"))
                     opciones.append([item_id, item_label])
             self.zonas_options = opciones
-            self.__class__._dropdown_cache_ts["zonas"] = time.time()
+            self._dropdown_cache_ts["zonas"] = time.time()
         except Exception as e:
             print(f"Excepcion cargando zonas: {e}")
         finally:

@@ -13,6 +13,7 @@ import { PagosModule } from './pagos/pagos.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ServiciosModule } from './servicios/servicios.module';
 import { TransferenciasModule } from './transferencias/transferencias.module';
+import { UsuariosModule } from './usuarios/usuarios.module';
 
 /**
  * Raíz de la aplicación. La estructura es modular por entidad: cada fase del
@@ -34,7 +35,8 @@ import { TransferenciasModule } from './transferencias/transferencias.module';
     }),
     PrismaModule,
     // AuthModule registra el `JwtAuthGuard` como APP_GUARD: desde acá, todo
-    // módulo que se sume queda protegido salvo que se marque con `@Public()`.
+    // módulo que se sume queda protegido salvo que se marque con `@Public()`, y
+    // el `RolesGuard`: sin `@Roles()`, una ruta responde 403.
     AuthModule,
     CatalogosModule,
     ClientesModule,
@@ -44,6 +46,7 @@ import { TransferenciasModule } from './transferencias/transferencias.module';
     OrdenesModule,
     PagosModule,
     TransferenciasModule,
+    UsuariosModule,
     HealthModule,
   ],
 })

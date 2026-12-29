@@ -1,5 +1,6 @@
 import reflex as rx
 
+from ...states.login.login_state import AuthState
 from ...states.work_orders.order_notas_state import OrderNotasState
 from ...dtos.work_orders.nota_dto import NotaDTO
 
@@ -61,43 +62,50 @@ def order_notas_section() -> rx.Component:
                 ),
             ),
 
-            rx.divider(),
+            rx.cond(
+                AuthState.puede_anotar,
+                rx.vstack(
+                    rx.divider(),
 
-            rx.vstack(
-                rx.text_area(
-                    value=OrderNotasState.nueva_nota,
-                    on_change=OrderNotasState.set_nueva_nota,
-                    placeholder="Escribir nota...",
-                    rows="3",
+                    rx.vstack(
+                        rx.text_area(
+                            value=OrderNotasState.nueva_nota,
+                            on_change=OrderNotasState.set_nueva_nota,
+                            placeholder="Escribir nota...",
+                            rows="3",
+                            width="100%",
+                        ),
+                        rx.button(
+                            rx.cond(
+                                OrderNotasState.is_saving,
+                                rx.hstack(
+                                    rx.spinner(size="1"),
+                                    rx.text("Guardando..."),
+                                    spacing="2",
+                                    align="center",
+                                ),
+                                rx.text("Agregar Nota"),
+                            ),
+                            on_click=OrderNotasState.add_nota,
+                            disabled=OrderNotasState.is_saving,
+                            color_scheme="blue",
+                            align_self="end",
+                        ),
+                        rx.cond(
+                            OrderNotasState.error,
+                            rx.callout(
+                                OrderNotasState.error,
+                                icon="triangle_alert",
+                                color_scheme="red",
+                                width="100%",
+                            ),
+                        ),
+                        width="100%",
+                        spacing="3",
+                    ),
+                    spacing="4",
                     width="100%",
                 ),
-                rx.button(
-                    rx.cond(
-                        OrderNotasState.is_saving,
-                        rx.hstack(
-                            rx.spinner(size="1"),
-                            rx.text("Guardando..."),
-                            spacing="2",
-                            align="center",
-                        ),
-                        rx.text("Agregar Nota"),
-                    ),
-                    on_click=OrderNotasState.add_nota,
-                    disabled=OrderNotasState.is_saving,
-                    color_scheme="blue",
-                    align_self="end",
-                ),
-                rx.cond(
-                    OrderNotasState.error,
-                    rx.callout(
-                        OrderNotasState.error,
-                        icon="triangle_alert",
-                        color_scheme="red",
-                        width="100%",
-                    ),
-                ),
-                width="100%",
-                spacing="3",
             ),
 
             spacing="4",

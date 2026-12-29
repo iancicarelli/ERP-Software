@@ -157,7 +157,10 @@ export class DemoSessionService {
     this.usuarioCache = {
       id: encontrado.id,
       username: encontrado.username,
-      is_staff: encontrado.is_staff,
+      // El visitante anónimo recorre todo menos lo marcado con `@SinDemo()`,
+      // sea cual sea el rol guardado.
+      rol: 'admin',
+      sid: null,
     };
     return this.usuarioCache;
   }

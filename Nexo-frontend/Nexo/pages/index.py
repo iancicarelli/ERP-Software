@@ -221,7 +221,7 @@ def index_content() -> rx.Component:
                     spacing="3",
                     width="100%",
                 ),
-                "/payment",
+                "/payments",
             ),
 
             # 🔁 TRANSFERENCIAS
@@ -270,8 +270,8 @@ def index_content() -> rx.Component:
     route="/",
     title="Inicio",
     on_load=[
-        IndexState.load_stats,
         AuthState.verify_token,
+        IndexState.load_stats,
     ],
 )
 def index() -> rx.Component:

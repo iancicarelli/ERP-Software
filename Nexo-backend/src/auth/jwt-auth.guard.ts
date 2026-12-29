@@ -7,7 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 
 import { AuthService } from './auth.service';
-import { ACCESS_TOKEN, AuthenticatedUser } from './auth.types';
+import { AuthenticatedUser } from './auth.types';
 import { DemoSessionService } from './demo-session.service';
 import { IS_PUBLIC_KEY } from './public.decorator';
 
@@ -76,15 +76,7 @@ export class JwtAuthGuard implements CanActivate {
       );
     }
 
-    // `ACCESS_TOKEN` explícito: un refresh token (7 días) no autoriza requests.
-    const payload = await this.auth.decode(token, ACCESS_TOKEN);
-
-    request.user = {
-      id: payload.user_id,
-      username: payload.username,
-      is_staff: payload.is_staff,
-    };
-
+    request.user = await this.auth.autenticar(token);
     return true;
   }
 

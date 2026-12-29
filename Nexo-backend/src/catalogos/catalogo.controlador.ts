@@ -1,5 +1,6 @@
 import { Controller, Get, Type } from '@nestjs/common';
 
+import { Roles, TODOS_LOS_ROLES } from '../auth';
 import { paginated, Pagination, PaginationParams } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogoDefinicion } from './catalogos.definiciones';
@@ -29,6 +30,7 @@ import { CatalogoDefinicion } from './catalogos.definiciones';
 export function crearControladorCatalogo(
   definicion: CatalogoDefinicion<unknown>,
 ): Type<unknown> {
+  @Roles(...TODOS_LOS_ROLES)
   @Controller(definicion.ruta)
   class ControladorCatalogo {
     constructor(private readonly prisma: PrismaService) {}

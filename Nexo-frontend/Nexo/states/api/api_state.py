@@ -98,10 +98,11 @@ class APIState(AuthState):
 
             if response.status_code == 401:
                 # Sin token no hay nada que refrescar: el 401 significa que se
-                # agotó el presupuesto de la demo. Se devuelve tal cual y el
-                # llamador hace lo de siempre con un 401 — `logout()`, que en
-                # modo demo deja la marca y redirige a /login.
+                # agotó el presupuesto de la demo. Se deja la marca para que
+                # /login lo explique, y el llamador hace lo de siempre con un
+                # 401 — `logout()`.
                 if not token_used:
+                    self.demo_agotada = "1"
                     print("APIState: la sesión de demostración terminó")
                     return response
 

@@ -13,17 +13,14 @@ class DropdownState(APIState):
     loading_direcciones: bool = False
     loading_sectores: bool = False
 
-    # Cache TTL (compartido entre instancias) para catálogos casi estáticos.
-    _dropdown_cache_ts: ClassVar[dict] = {}
+    # Cache TTL para catálogos casi estáticos. Es de cada sesión, igual que las
+    # opciones: si fuera compartido, el segundo usuario vería listas vacías.
+    _dropdown_cache_ts: dict = {}
     _DROPDOWN_TTL: ClassVar[int] = 600  # 10 minutos
-
-    @classmethod
-    def invalidate_dropdown_cache(cls):
-        cls._dropdown_cache_ts.clear()
 
     async def load_elementos(self):
         now = time.time()
-        if now - self.__class__._dropdown_cache_ts.get("elementos", 0) < self._DROPDOWN_TTL:
+        if now - self._dropdown_cache_ts.get("elementos", 0) < self._DROPDOWN_TTL:
             return
         self.loading_elementos = True
         try:
@@ -66,7 +63,7 @@ class DropdownState(APIState):
                     opciones.append([item_id, item_nombre])
 
             self.elementos_options = opciones
-            self.__class__._dropdown_cache_ts["elementos"] = time.time()
+            self._dropdown_cache_ts["elementos"] = time.time()
 
         except Exception as e:
             print(f"Excepción cargando elementos: {e}")
@@ -129,7 +126,7 @@ class DropdownState(APIState):
 
     async def load_sectores(self):
         now = time.time()
-        if now - self.__class__._dropdown_cache_ts.get("sectores", 0) < self._DROPDOWN_TTL:
+        if now - self._dropdown_cache_ts.get("sectores", 0) < self._DROPDOWN_TTL:
             return
         self.loading_sectores = True
         try:
@@ -172,7 +169,7 @@ class DropdownState(APIState):
                     opciones.append([item_id, item_nombre])
 
             self.sectores_options = opciones
-            self.__class__._dropdown_cache_ts["sectores"] = time.time()
+            self._dropdown_cache_ts["sectores"] = time.time()
 
         except Exception as e:
             print(f"Excepción cargando sectores: {e}")

@@ -56,20 +56,49 @@ datasource db {
 // ── Usuarios / autenticación ────────────────────────────────────────────────
 // La Fase 3 monta el JWT sobre esta tabla. `password` guarda el hash argon2.
 
+/// Qué puede hacer cada uno: ver `@Roles()` en los controladores.
+enum Rol {
+  admin
+  finanzas
+  vendedor
+  tecnico
+}
+
 model Usuario {
   id          Int      @id @default(autoincrement())
   username    String   @unique @db.VarChar(150)
   password    String   @db.VarChar(255)
   email       String?  @db.VarChar(254)
   is_active   Boolean  @default(true)
-  is_staff    Boolean  @default(false)
+  /// El default es el rol con menos permisos.
+  rol         Rol      @default(tecnico)
   date_joined DateTime @default(now()) @db.Timestamptz(6)
 
   notas_agregadas NotaOrden[] @relation("NotaAddedBy")
   vendedor        Vendedor?
   tecnico         Tecnico?
+  sesiones        Sesion[]
 
   @@map("usuarios")
+}
+
+/// Un login. Borrar la fila cierra la sesión al instante: el guard la busca en
+/// cada request. `jti` es el del único refresh token vigente; al rotar pasa a
+/// `jti_anterior`, que se acepta unos segundos más (ver `AuthService.refresh`).
+model Sesion {
+  id           String    @id @db.Uuid
+  usuario_id   Int
+  jti          String    @db.Uuid
+  jti_anterior String?   @db.Uuid
+  rotada_en    DateTime? @db.Timestamptz(6)
+  creada_en    DateTime  @default(now()) @db.Timestamptz(6)
+  expira_en    DateTime  @db.Timestamptz(6)
+
+  usuario Usuario @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
+
+  @@index([usuario_id])
+  @@index([expira_en])
+  @@map("sesiones")
 }
 
 // ── Geografía: zonas y sectores (D3) ────────────────────────────────────────

@@ -1,16 +1,14 @@
 # ============================================================================
 # Frontend de Nexo (Reflex)
 #
-# Reflex compila Python a React/Next.js: el contenedor corre DOS procesos,
-# el servidor de UI (3000) y el backend de estado de Reflex (8000).
+# Reflex compila Python a una app de React. Se compila al construir la imagen:
+# el contenedor arranca sin internet y sin volver a compilar (`servir.py`).
 #
-# Nota: el CMD por defecto usa `--env prod`, que dispara el build de vite al
-# arrancar. En desarrollo, docker-compose.override.yml lo pisa con `--env dev`.
-# Optimizar el camino de producción (build en tiempo de imagen) queda para la
-# Fase 12.
+#   dev     → objetivo de desarrollo, compila al arrancar (usado por el override)
+#   runtime → objetivo por defecto: interfaz y websocket en un solo puerto
 # ============================================================================
 
-FROM python:3.11-slim
+FROM python:3.11-slim AS dev
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -33,9 +31,22 @@ RUN pip install --no-cache-dir --user -r requirements.txt
 COPY --chown=app:app . .
 
 # Descarga bun + los paquetes de node y genera .web/.
-# Se hace en tiempo de imagen para que el arranque del contenedor sea rápido.
 RUN reflex init
 
 EXPOSE 3000 8000
+CMD ["reflex", "run", "--env", "dev", "--backend-host", "0.0.0.0"]
 
-CMD ["reflex", "run", "--env", "prod", "--backend-host", "0.0.0.0"]
+
+# ── runtime ─────────────────────────────────────────────────────────────────
+FROM dev AS runtime
+
+# Puerto que verá el navegador. Queda escrito en la interfaz compilada, así que
+# cambiarlo exige reconstruir. Con HTTPS por delante no importa: usa el 443.
+ARG FRONTEND_PORT=3000
+ENV REFLEX_FRONTEND_PORT=${FRONTEND_PORT} \
+    REFLEX_BACKEND_PORT=${FRONTEND_PORT}
+
+RUN reflex export --frontend-only --no-zip
+
+EXPOSE ${FRONTEND_PORT}
+CMD ["python", "servir.py"]

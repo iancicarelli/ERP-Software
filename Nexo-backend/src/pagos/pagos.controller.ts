@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 
+import { Roles, RolesPorAccion } from '../auth';
 import {
   accionNoSoportada,
   BulkActionDto,
@@ -50,6 +51,7 @@ import { PagosService } from './pagos.service';
  * que el orden no sorprenda a quien agregue el detalle mañana.
  * ============================================================================
  */
+@Roles('admin', 'finanzas', 'vendedor')
 @Controller('pagos')
 export class PagosController {
   constructor(private readonly pagos: PagosService) {}
@@ -76,6 +78,7 @@ export class PagosController {
    * Es además el mismo status que el resto de los POST de esta API, que el
    * frontend compara contra 200 exacto.
    */
+  @Roles('admin', 'finanzas')
   @Post('import')
   @HttpCode(HttpStatus.OK)
   importar(@Body() dto: ImportPagosDto) {
@@ -89,6 +92,7 @@ export class PagosController {
    * compara contra 200 exacto. Ver la nota extendida en
    * `clientes.controller.ts`, que es el mismo patrón para las cuatro entidades.
    */
+  @RolesPorAccion({ exportar_pagos_csv: ['admin', 'finanzas'] })
   @Post('bulk-action')
   @HttpCode(HttpStatus.OK)
   async bulkAction(

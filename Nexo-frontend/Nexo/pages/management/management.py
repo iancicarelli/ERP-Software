@@ -50,9 +50,9 @@ def management_content() -> rx.Component:
         rx.divider(),
         rx.grid(
             gestion_card("Clientes", "users", "Administración de base de datos de clientes.", "/client"),
-            gestion_card("Pagos", "credit-card", "Registro y control de ingresos.", "/payments"),
+            rx.cond(AuthState.ve_finanzas, gestion_card("Pagos", "credit-card", "Registro y control de ingresos.", "/payments")),
             gestion_card("Servicios", "briefcase", "Configuración de servicios ofrecidos.", "/service"),
-            gestion_card("Transferencias", "arrow-right-left", "Movimientos entre cuentas bancarias.", "/transfers"),
+            rx.cond(AuthState.ve_finanzas, gestion_card("Transferencias", "arrow-right-left", "Movimientos entre cuentas bancarias.", "/transfers")),
             columns=rx.breakpoints(initial="1", sm="2", lg="4"),
             spacing="6",
             width="100%",

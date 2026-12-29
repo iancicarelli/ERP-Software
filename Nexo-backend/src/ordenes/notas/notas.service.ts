@@ -2,7 +2,9 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { FilterEngine, FilterMap, PaginationParams, RawQuery } from '../../common';
+import { AuthenticatedUser } from '../../auth';
 import { PrismaService } from '../../prisma/prisma.service';
+import { alcanceDeOrdenes } from '../ordenes.alcance';
 import { NotaWriteDto } from './dto/nota.dto';
 import { NOTA_INCLUDE, serializarNota } from './notas.serializer';
 
@@ -45,8 +47,13 @@ export class NotasService {
   async listar(
     query: RawQuery,
     { skip, take }: PaginationParams,
+    usuario?: AuthenticatedUser,
   ): Promise<[number, Record<string, unknown>[]]> {
-    const { where } = this.engine.build(query);
+    const filtros = this.engine.build(query).where;
+    const where =
+      usuario?.rol === 'tecnico'
+        ? { AND: [filtros, { orden_trabajo: alcanceDeOrdenes(usuario) }] }
+        : filtros;
 
     const [count, filas] = await this.prisma.$transaction([
       this.prisma.notaOrden.count({ where }),
@@ -66,19 +73,28 @@ export class NotasService {
    * POST → **201** (lo que compara el frontend).
    *
    * `added_by` sale del token, nunca del payload: el `@CurrentUser()` lo dejó
-   * el `JwtAuthGuard`. La ruta está protegida como todo lo demás, así que
-   * `usuarioId` siempre llega; se acepta `null` solo por robustez de tipos.
+   * el `JwtAuthGuard`.
    */
   async crear(
     dto: NotaWriteDto,
-    usuarioId: number | null,
+    usuario?: AuthenticatedUser,
   ): Promise<Record<string, unknown>> {
+    // Una orden ajena responde igual que una que no existe.
+    if (
+      usuario?.rol === 'tecnico' &&
+      !(await this.prisma.ordenTrabajo.count({
+        where: { id: dto.orden_trabajo, ...alcanceDeOrdenes(usuario) },
+      }))
+    ) {
+      throw ordenInexistente();
+    }
+
     try {
       const nota = await this.prisma.notaOrden.create({
         data: {
           orden_trabajo_id: dto.orden_trabajo,
           nota: dto.nota.trim(),
-          added_by_id: usuarioId,
+          added_by_id: usuario?.id ?? null,
         },
         include: NOTA_INCLUDE,
       });
@@ -91,12 +107,16 @@ export class NotasService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2003'
       ) {
-        throw new BadRequestException({
-          orden_trabajo: ['La orden de trabajo indicada no existe.'],
-        });
+        throw ordenInexistente();
       }
 
       throw error;
     }
   }
+}
+
+function ordenInexistente(): BadRequestException {
+  return new BadRequestException({
+    orden_trabajo: ['La orden de trabajo indicada no existe.'],
+  });
 }

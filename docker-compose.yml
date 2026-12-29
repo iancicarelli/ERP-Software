@@ -43,8 +43,8 @@ services:
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
       JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
       # Default `strict`: olvidarse de la variable tiene que dejar la API
-      # cerrada, no abierta. `demo` la abre sin login con presupuesto acotado —
-      # y con NODE_ENV=production el backend se niega a arrancar en ese modo.
+      # cerrada, no abierta. `demo` la abre sin login con presupuesto acotado,
+      # también en producción: no publicarla así todavía.
       AUTH_MODE: ${AUTH_MODE:-strict}
       DEMO_USERNAME: ${DEMO_USERNAME:-demo}
       DEMO_SESSION_TTL_MINUTES: ${DEMO_SESSION_TTL_MINUTES:-15}
@@ -84,6 +84,8 @@ services:
   frontend:
     build:
       context: ./Nexo-frontend
+      args:
+        FRONTEND_PORT: ${FRONTEND_PORT:-3000}
     restart: unless-stopped
     environment:
       API_BASE_URL: ${API_BASE_URL:-http://backend:3001/api}
@@ -93,11 +95,9 @@ services:
       # `strict`, la app cargaría y todas las pantallas saldrían vacías con 401.
       AUTH_MODE: ${AUTH_MODE:-strict}
     ports:
-      # UI — lo que abre el navegador
-      - "${FRONTEND_PORT:-3000}:3000"
-      # Backend propio de Reflex (websocket de estado). El navegador se conecta
-      # directo acá, así que tiene que estar publicado.
-      - "${REFLEX_BACKEND_PORT:-8000}:8000"
+      # Interfaz y websocket de Reflex. El puerto es el mismo adentro y afuera:
+      # la interfaz compilada lo lleva escrito.
+      - "${FRONTEND_PORT:-3000}:${FRONTEND_PORT:-3000}"
     depends_on:
       backend:
         condition: service_healthy
@@ -108,7 +108,7 @@ services:
         - -c
         - >-
           import urllib.request, sys;
-          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3000', timeout=5).status == 200 else 1)
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:${FRONTEND_PORT:-3000}', timeout=5).status == 200 else 1)
       interval: 15s
       timeout: 10s
       retries: 5

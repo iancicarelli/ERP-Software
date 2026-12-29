@@ -145,6 +145,11 @@ class OrderDetailState(GenericDetailState):
             yield rx.toast.error("No se puede actualizar una orden sin ID")
             return
 
+        if self.es_tecnico:
+            async for evento in self._guardar_avance():
+                yield evento
+            return
+
         self.is_saving = True
         self.error = None
 
@@ -279,3 +284,39 @@ class OrderDetailState(GenericDetailState):
 
         finally:
             self.is_saving = False
+
+    async def _guardar_avance(self):
+        """El técnico solo manda sus campos: el PUT completo le daría 403."""
+        payload = {
+            "observacion": self.orden.observacion or "",
+            "fecha_programado": str(self.orden.fecha_programado) if self.orden.fecha_programado else None,
+            "fecha_instalado": str(self.orden.fecha_instalado) if self.orden.fecha_instalado else None,
+        }
+        estado = self.orden.estado_id or self.orden.estado
+        if estado:
+            payload["estado"] = estado
+
+        self.is_saving = True
+        yield
+
+        try:
+            response = await self.fetch_with_auth(
+                url=f"{API_URL}{self.orden.id}/",
+                method="PATCH",
+                json_data=payload,
+            )
+        finally:
+            self.is_saving = False
+
+        if response is None:
+            yield rx.toast.error("No se pudo conectar con el servidor")
+        elif response.status_code == 401:
+            yield self.logout()
+        elif response.status_code == 200:
+            yield rx.toast.success("Avance guardado")
+            yield CacheSignalState.invalidate(self.get_endpoint())
+            yield rx.redirect("/orders")
+        else:
+            yield rx.toast.error(
+                f"Error al guardar: {self._parse_error_response(response)}"
+            )

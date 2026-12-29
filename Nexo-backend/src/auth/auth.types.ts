@@ -1,3 +1,5 @@
+import type { Rol } from '@prisma/client';
+
 /**
  * ============================================================================
  * Claims y tipos del JWT — Fase 3
@@ -23,13 +25,13 @@ export interface JwtClaims {
   user_id: number;
   username: string;
   /**
-   * `is_staff` viaja en el token para no pegarle a la BD en cada request. La
-   * contra: si a un usuario le sacan el flag, su access token sigue diciendo
-   * `true` hasta que expire (~15 min). Para permisos sensibles, releer de la
-   * BD en vez de confiar en el claim.
+   * Solo para que el frontend sepa qué menús mostrar. El backend NO lo usa para
+   * autorizar: el guard relee el rol de la base en cada request.
    */
-  is_staff: boolean;
-  /** Identificador único del token (SimpleJWT lo usa para blacklists). */
+  rol: Rol;
+  /** Sesión (`sesiones.id`) a la que pertenece el token. */
+  sid: string;
+  /** Identificador único del token (ver `Sesion.jti`). */
   jti: string;
 }
 
@@ -41,22 +43,18 @@ export interface JwtPayload extends JwtClaims {
 
 /**
  * Lo que el `JwtAuthGuard` deja en `request.user`. Se lee con `@CurrentUser()`.
- * Sale del token, no de la BD: no hay garantía de que el usuario siga
- * existiendo (ver la nota de `is_staff`).
+ * Sale de la base, no del token: siempre es el rol vigente.
  */
 export interface AuthenticatedUser {
   id: number;
   username: string;
-  is_staff: boolean;
+  rol: Rol;
+  /** `null` para el visitante anónimo de `AUTH_MODE=demo`. */
+  sid: string | null;
 }
 
-/** Respuesta de `POST /api/token/` (ROADMAP §3.3). */
+/** Respuesta de `POST /api/token/` y de `POST /api/token/refresh/`. */
 export interface TokenPair {
   access: string;
   refresh: string;
-}
-
-/** Respuesta de `POST /api/token/refresh/`. */
-export interface AccessToken {
-  access: string;
 }

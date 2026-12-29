@@ -7,6 +7,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { DemoSessionService } from './demo-session.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { RolesGuard } from './roles.guard';
 
 /**
  * ============================================================================
@@ -32,7 +33,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        // El secreto lo valida Joi al arrancar (mínimo 16 caracteres), así que
+        // El secreto lo valida Joi al arrancar (mínimo 32 caracteres), así que
         // acá no hace falta defensa extra: sin `JWT_SECRET` el proceso ni sube.
         secret: config.getOrThrow<string>('JWT_SECRET'),
         // `expiresIn` NO va acá: cada tipo de token tiene el suyo y se pasa en
@@ -46,7 +47,9 @@ import { JwtAuthGuard } from './jwt-auth.guard';
   providers: [
     AuthService,
     DemoSessionService,
+    // El orden importa: el segundo necesita el usuario que deja el primero.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
   exports: [AuthService, DemoSessionService],
 })

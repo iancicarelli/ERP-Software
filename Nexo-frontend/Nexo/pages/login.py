@@ -32,7 +32,7 @@ def login_default_icons() -> rx.Component:
             # La demo se agotó y el usuario nunca cerró sesión: sin este aviso,
             # la pantalla de login aparece sola y sin explicación.
             rx.cond(
-                AuthState.demo_expirado,
+                AuthState.demo_agotada != "",
                 rx.callout(
                     "La sesión de demostración terminó. Iniciá sesión para seguir usando la aplicación.",
                     icon="clock",
@@ -121,7 +121,8 @@ def login_default_icons() -> rx.Component:
 
 @rx.page(
     route="/login",
-    title="Iniciar Sesión", 
+    title="Iniciar Sesión",
+    on_load=AuthState.check_already_logged_in,
 )
 def login() -> rx.Component:
     return rx.center(

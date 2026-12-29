@@ -1,6 +1,7 @@
 import reflex as rx
 from ....template import template
 from ....components.forms.direction_form import direction_form
+from ....components.forms.solo_lectura import editable_si
 from ....components.navigation.back_button import back_button
 from ....components.buttons.confirm_action_button import confirm_action_button
 from ....components.relations.dropdown import generic_dropdown
@@ -52,86 +53,92 @@ def direction_detail_content() -> rx.Component:
                     DirectionDetailState.direccion,
 
                     rx.vstack(
-                        # Info del cliente (solo lectura)
-                        direction_form(
-                            title="CLIENTE ASOCIADO",
-                            data=DirectionDetailState.direccion,
-                            fields=FIELDS_CLIENTE,
-                            mode="view",
-                            columns="2",
-                        ),
-
-                        # Datos editables de la dirección
-                        direction_form(
-                            title="INFORMACIÓN DE LA DIRECCIÓN",
-                            data=DirectionDetailState.direccion,
-                            fields=FIELDS_DIRECCION,
-                            mode="edit",
-                            columns="2",
-                        ),
-
-                        # Dropdown sector (FK)
-                        rx.card(
-                            rx.vstack(
-                                rx.box(
-                                    rx.heading(
-                                        "SECTOR",
-                                        size="4",
-                                        weight="bold",
-                                        text_align="center",
-                                        color=rx.color("accent", 9),
-                                        width="100%",
-                                    ),
-                                    padding_y="3",
-                                    padding_x="3",
-                                    background_color=rx.color("accent", 2),
-                                    border_radius="8px",
-                                    width="100%",
-                                ),
-                                generic_dropdown(
-                                    label="Sector de instalación",
-                                    value=DirectionDetailState.direccion.sector.to_string(),
-                                    options=DropdownState.sectores_options,
-                                    on_change=DirectionDetailState.set_sector,
-                                    placeholder="Seleccione un sector...",
-                                    loading=DropdownState.loading_sectores,
-                                ),
-                                spacing="4",
-                                width="100%",
-                            ),
-                            width="100%",
-                            padding="4",
-                            box_shadow="0 4px 12px rgba(0,0,0,0.05)",
-                            border_radius="12px",
-                            background_color=rx.color("blue", 2),
-                        ),
-
-                        rx.cond(
-                            len(campos_extra) > 0,
+                        editable_si(
+                            AuthState.puede_editar,
+                            # Info del cliente (solo lectura)
                             direction_form(
-                                title="INFORMACIÓN ADICIONAL",
+                                title="CLIENTE ASOCIADO",
                                 data=DirectionDetailState.direccion,
-                                fields=campos_extra,
+                                fields=FIELDS_CLIENTE,
                                 mode="view",
                                 columns="2",
                             ),
+
+                            # Datos editables de la dirección
+                            direction_form(
+                                title="INFORMACIÓN DE LA DIRECCIÓN",
+                                data=DirectionDetailState.direccion,
+                                fields=FIELDS_DIRECCION,
+                                mode="edit",
+                                columns="2",
+                            ),
+
+                            # Dropdown sector (FK)
+                            rx.card(
+                                rx.vstack(
+                                    rx.box(
+                                        rx.heading(
+                                            "SECTOR",
+                                            size="4",
+                                            weight="bold",
+                                            text_align="center",
+                                            color=rx.color("accent", 9),
+                                            width="100%",
+                                        ),
+                                        padding_y="3",
+                                        padding_x="3",
+                                        background_color=rx.color("accent", 2),
+                                        border_radius="8px",
+                                        width="100%",
+                                    ),
+                                    generic_dropdown(
+                                        label="Sector de instalación",
+                                        value=DirectionDetailState.direccion.sector.to_string(),
+                                        options=DropdownState.sectores_options,
+                                        on_change=DirectionDetailState.set_sector,
+                                        placeholder="Seleccione un sector...",
+                                        loading=DropdownState.loading_sectores,
+                                    ),
+                                    spacing="4",
+                                    width="100%",
+                                ),
+                                width="100%",
+                                padding="4",
+                                box_shadow="0 4px 12px rgba(0,0,0,0.05)",
+                                border_radius="12px",
+                                background_color=rx.color("blue", 2),
+                            ),
+
+                            rx.cond(
+                                len(campos_extra) > 0,
+                                direction_form(
+                                    title="INFORMACIÓN ADICIONAL",
+                                    data=DirectionDetailState.direccion,
+                                    fields=campos_extra,
+                                    mode="view",
+                                    columns="2",
+                                ),
+                            ),
                         ),
 
-                        rx.box(
-                            confirm_action_button(
-                                text="Guardar Cambios",
-                                icon="check",
-                                color_scheme="violet",
-                                confirm_title="Confirmar cambios",
-                                confirm_text="¿Seguro que desea guardar los cambios en esta dirección?",
-                                on_confirm=DirectionDetailState.save_entity,
-                                loading=DirectionDetailState.is_saving,
-                                disabled=DirectionDetailState.loading,
+                        rx.cond(
+                            AuthState.puede_editar,
+                            rx.box(
+                                confirm_action_button(
+                                    text="Guardar Cambios",
+                                    icon="check",
+                                    color_scheme="violet",
+                                    confirm_title="Confirmar cambios",
+                                    confirm_text="¿Seguro que desea guardar los cambios en esta dirección?",
+                                    on_confirm=DirectionDetailState.save_entity,
+                                    loading=DirectionDetailState.is_saving,
+                                    disabled=DirectionDetailState.loading,
+                                ),
+                                width="100%",
+                                display="flex",
+                                justify_content="center",
+                                margin_top="6",
                             ),
-                            width="100%",
-                            display="flex",
-                            justify_content="center",
-                            margin_top="6",
                         ),
 
                         spacing="6",

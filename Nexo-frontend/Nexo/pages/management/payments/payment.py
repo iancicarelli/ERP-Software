@@ -293,7 +293,7 @@ def payments_page() -> rx.Component:
                     actions_loading=PaymentActionsState.actions_loading,
                     actions=[
                         {"value": "sumar_pagos", "label": "Sumar pagos"},
-                        {"value": "exportar_pagos_csv", "label": "Exportar a CSV"},
+                        {"value": "exportar_pagos_csv", "label": "Exportar a CSV", "permiso": AuthState.puede_finanzas},
                     ],
                     on_action_change=PaymentActionsState.set_selected_action,
                     on_ejecutar=PaymentActionsState.ejecutar_accion,

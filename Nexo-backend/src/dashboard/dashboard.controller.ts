@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 
+import { Roles } from '../auth';
 import { DashboardService, DashboardStats } from './dashboard.service';
 
 /**
@@ -20,6 +21,7 @@ import { DashboardService, DashboardStats } from './dashboard.service';
  * que marcarlo para que no se convierta en `{count, next, previous, results}`.
  * ============================================================================
  */
+@Roles('admin', 'finanzas', 'vendedor')
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}

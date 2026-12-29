@@ -278,6 +278,11 @@ class IndexState(APIState):
         - If the cache is fresh, stop there.
         - If the cache is stale (or missing), fetch new data, update the cache,
           and apply the fresh values to the UI."""
+        # El cache es de todo el proceso: sin esto, quien no puede ver el
+        # dashboard recibiría los números que pidió otro.
+        if not self.ve_finanzas:
+            return
+
         cls = type(self)
 
         # Cross-state invalidation: any mutation since cache fill drops the cache.

@@ -1,6 +1,7 @@
 import reflex as rx
 from reflex.style import set_color_mode, color_mode
 from ..components.user_profile import user_profile
+from ..states.login.login_state import AuthState
 
 class SidebarState(rx.State):
     is_open: bool = False
@@ -73,10 +74,19 @@ def sidebar_content() -> rx.Component:
             padding_x="2",
         ),
         rx.vstack(
-            navbar_link("Inicio", "house", "/"),
-            navbar_link("Metricas", "chart-no-axes-combined", "/metrics"),
+            rx.cond(
+                AuthState.ve_finanzas,
+                rx.fragment(
+                    navbar_link("Inicio", "house", "/"),
+                    navbar_link("Metricas", "chart-no-axes-combined", "/metrics"),
+                ),
+            ),
             navbar_link("Ordenes", "clipboard-list", "/orders"),
             navbar_link("Sistema de gestión", "monitor-cog", "/management"),
+            rx.cond(
+                AuthState.administra_usuarios,
+                navbar_link("Usuarios", "user-cog", "/users"),
+            ),
             sidebar_toggle_button(),
             spacing="1",
             width="100%",

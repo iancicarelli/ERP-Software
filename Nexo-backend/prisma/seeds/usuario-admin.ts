@@ -17,10 +17,13 @@ export async function sembrarUsuarioAdmin(prisma: PrismaClient): Promise<void> {
   const email = process.env.ADMIN_EMAIL?.trim() || null;
   const password = process.env.ADMIN_PASSWORD?.trim();
 
-  if (!password && process.env.NODE_ENV === 'production') {
+  if (
+    (!password || password === DEFAULT_PASSWORD) &&
+    process.env.NODE_ENV === 'production'
+  ) {
     throw new Error(
-      'ADMIN_PASSWORD es obligatoria con NODE_ENV=production: el seed no crea ' +
-        'un admin con contraseña por defecto en producción.',
+      'ADMIN_PASSWORD es obligatoria con NODE_ENV=production y no puede ser ' +
+        `"${DEFAULT_PASSWORD}", la de .env.example.`,
     );
   }
 
@@ -36,7 +39,7 @@ export async function sembrarUsuarioAdmin(prisma: PrismaClient): Promise<void> {
       email,
       password: await hashPassword(password ?? DEFAULT_PASSWORD),
       is_active: true,
-      is_staff: true,
+      rol: 'admin',
     },
   });
 
@@ -60,10 +63,6 @@ export async function sembrarUsuarioAdmin(prisma: PrismaClient): Promise<void> {
  * Que las notas de la demo queden firmadas "demo" y no "admin" también es
  * deliberado: al mirar el historial de una orden se distingue de un vistazo lo
  * que escribió alguien logueado de lo que escribió un visitante de paso.
- *
- * `is_staff: false` — hoy **nada** en la app mira ese flag, así que la demo ve
- * la aplicación entera igual. Es el lugar donde revisar el día que existan
- * roles: un visitante anónimo no debería heredar permisos de administrador.
  */
 const DEMO_USERNAME = 'demo';
 const DEMO_PASSWORD = 'demo';
@@ -90,7 +89,8 @@ export async function sembrarUsuarioDemo(prisma: PrismaClient): Promise<void> {
       // no solo por la sesión anónima del guard.
       password: await hashPassword(process.env.DEMO_PASSWORD?.trim() || DEMO_PASSWORD),
       is_active: true,
-      is_staff: false,
+      // Lo mismo que la sesión anónima. Solo existe fuera de producción.
+      rol: 'admin',
     },
   });
 

@@ -12,6 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 
+import { Roles, TODOS_LOS_ROLES } from '../auth';
 import { paginated, Pagination, PaginationParams, RawQuery } from '../common';
 import { ServicioWriteDto } from './dto/servicio.dto';
 import { ServiciosService } from './servicios.service';
@@ -33,6 +34,7 @@ import { ServiciosService } from './servicios.service';
  * servicios extiende `BaseActionsState`).
  * ============================================================================
  */
+@Roles(...TODOS_LOS_ROLES)
 @Controller('servicios')
 export class ServiciosController {
   constructor(private readonly servicios: ServiciosService) {}
@@ -48,12 +50,14 @@ export class ServiciosController {
     return this.servicios.obtener(id);
   }
 
+  @Roles('admin', 'vendedor')
   @Post()
   // 201 es el default de Nest para POST y además lo que el frontend compara.
   crear(@Body() dto: ServicioWriteDto) {
     return this.servicios.crear(dto);
   }
 
+  @Roles('admin', 'vendedor')
   @Put(':id')
   // Devuelve el objeto completo: el frontend lo reasigna al DTO
   // (`self.servicio = ServiceDetailDTO(**response.json())`).
@@ -61,6 +65,7 @@ export class ServiciosController {
     return this.servicios.actualizar(id, dto);
   }
 
+  @Roles('admin')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   eliminar(@Param('id', ParseIntPipe) id: number): Promise<void> {

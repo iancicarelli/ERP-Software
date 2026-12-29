@@ -1,5 +1,6 @@
 import reflex as rx
 from .table import generic_table, get_auto_columns
+from ...states.login.login_state import AuthState
 from ...states.addresses.direction_table_state import DirectionTableState
 from ...states.addresses.direction_detail_state import DirectionDetailState
 from ...dtos.addresses.direction_table_dto import DireccionTableDTO
@@ -64,23 +65,26 @@ def render_direction_row(direction: DireccionTableDTO):
                     cursor="pointer",
                 ),
                 rx.cond(
-                    DirectionTableState.pending_delete_id == direction.id,
-                    rx.tooltip(
+                    AuthState.es_admin,
+                    rx.cond(
+                        DirectionTableState.pending_delete_id == direction.id,
+                        rx.tooltip(
+                            rx.icon_button(
+                                rx.icon("trash-2", size=18),
+                                on_click=DirectionTableState.confirm_delete(direction.id),
+                                variant="soft",
+                                color_scheme="red",
+                                cursor="pointer",
+                            ),
+                            content="¿Confirmar eliminación? Click para confirmar",
+                        ),
                         rx.icon_button(
                             rx.icon("trash-2", size=18),
-                            on_click=DirectionTableState.confirm_delete(direction.id),
-                            variant="soft",
-                            color_scheme="red",
+                            on_click=DirectionTableState.request_delete(direction.id),
+                            variant="ghost",
+                            color_scheme="gray",
                             cursor="pointer",
                         ),
-                        content="¿Confirmar eliminación? Click para confirmar",
-                    ),
-                    rx.icon_button(
-                        rx.icon("trash-2", size=18),
-                        on_click=DirectionTableState.request_delete(direction.id),
-                        variant="ghost",
-                        color_scheme="gray",
-                        cursor="pointer",
                     ),
                 ),
                 spacing="1",

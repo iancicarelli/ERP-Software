@@ -12,8 +12,11 @@ import {
   RawQuery,
   variantesDeRut,
 } from '../common';
+import { AuthenticatedUser } from '../auth';
 import { PrismaService } from '../prisma/prisma.service';
+import { OrdenAvanceDto } from './dto/orden-avance.dto';
 import { OrdenWriteDto } from './dto/orden.dto';
+import { alcanceDeOrdenes, conAlcance } from './ordenes.alcance';
 import { COLUMNAS_CSV_ORDENES } from './ordenes.csv';
 import { ORDEN_FILTERS } from './ordenes.filters';
 import { MAX_ORDENES_PDF, ORDEN_PDF_INCLUDE, pdfDeOrdenes } from './ordenes.pdf';
@@ -49,8 +52,9 @@ export class OrdenesService {
   async listar(
     query: RawQuery,
     { skip, take }: PaginationParams,
+    usuario?: AuthenticatedUser,
   ): Promise<[number, Record<string, unknown>[]]> {
-    const { where } = this.engine.build(query);
+    const where = conAlcance(this.engine.build(query).where, usuario);
 
     const [count, filas] = await this.prisma.$transaction([
       this.prisma.ordenTrabajo.count({ where }),
@@ -71,8 +75,8 @@ export class OrdenesService {
    * si divergieran, "seleccionar todo" marcaría órdenes que el usuario no está
    * viendo.
    */
-  async todosLosIds(query: RawQuery): Promise<number[]> {
-    const { where } = this.engine.build(query);
+  async todosLosIds(query: RawQuery, usuario?: AuthenticatedUser): Promise<number[]> {
+    const where = conAlcance(this.engine.build(query).where, usuario);
 
     const filas = await this.prisma.ordenTrabajo.findMany({
       where,
@@ -120,7 +124,7 @@ export class OrdenesService {
    * El orden es `id asc` y no `id desc` como el listado: son hojas que se
    * reparten, y lo natural en papel es que la más vieja quede arriba.
    */
-  async imprimir(ids: number[]): Promise<Readable> {
+  async imprimir(ids: number[], usuario?: AuthenticatedUser): Promise<Readable> {
     if (ids.length > MAX_ORDENES_PDF) {
       throw new BadRequestException({
         selected_ids: [
@@ -130,7 +134,7 @@ export class OrdenesService {
     }
 
     const ordenes = await this.prisma.ordenTrabajo.findMany({
-      where: { id: { in: ids } },
+      where: conAlcance({ id: { in: ids } }, usuario),
       include: ORDEN_PDF_INCLUDE,
       orderBy: { id: 'asc' },
     });
@@ -147,9 +151,13 @@ export class OrdenesService {
     return pdfDeOrdenes(ordenes);
   }
 
-  async obtener(id: number): Promise<Record<string, unknown>> {
+  /** Una orden ajena da 404 y no 403: no se confirma que exista. */
+  async obtener(
+    id: number,
+    usuario?: AuthenticatedUser,
+  ): Promise<Record<string, unknown>> {
     const orden = await this.prisma.ordenTrabajo.findUnique({
-      where: { id },
+      where: { id, ...alcanceDeOrdenes(usuario) },
       include: ORDEN_INCLUDE,
     });
 
@@ -190,6 +198,28 @@ export class OrdenesService {
       const orden = await this.prisma.ordenTrabajo.update({
         where: { id },
         data: { ...aDatosPrisma(dto), cliente_id },
+        include: ORDEN_INCLUDE,
+      });
+      return serializarOrdenDetalle(orden);
+    } catch (error) {
+      throw traducirErrorDePrisma(error);
+    }
+  }
+
+  async registrarAvance(
+    id: number,
+    dto: OrdenAvanceDto,
+    usuario?: AuthenticatedUser,
+  ): Promise<Record<string, unknown>> {
+    try {
+      const orden = await this.prisma.ordenTrabajo.update({
+        where: { id, ...alcanceDeOrdenes(usuario) },
+        data: {
+          estado_id: dto.estado,
+          observacion: vacioANull(dto.observacion),
+          fecha_programado: aFecha(dto.fecha_programado),
+          fecha_instalado: aFecha(dto.fecha_instalado),
+        },
         include: ORDEN_INCLUDE,
       });
       return serializarOrdenDetalle(orden);
@@ -334,8 +364,8 @@ function aDatosPrisma(dto: OrdenWriteDto): Prisma.OrdenTrabajoUncheckedCreateInp
 }
 
 /** `""` → `null`: el frontend manda cadena vacía en todo opcional sin completar. */
-function vacioANull(valor: string | undefined): string | null | undefined {
-  if (valor === undefined) return undefined;
+function vacioANull(valor: string | null | undefined): string | null | undefined {
+  if (valor === undefined || valor === null) return valor;
   const limpio = valor.trim();
   return limpio === '' ? null : limpio;
 }
@@ -353,6 +383,8 @@ function aFecha(valor: string | null | undefined): Date | null | undefined {
  */
 function traducirErrorDePrisma(error: unknown): unknown {
   if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return error;
+
+  if (error.code === 'P2025') return new NotFoundException('No encontrado.');
 
   if (error.code === 'P2003') {
     const constraint = nombreDelConstraint(error.meta);

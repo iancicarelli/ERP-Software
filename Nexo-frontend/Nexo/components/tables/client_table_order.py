@@ -1,5 +1,6 @@
 import reflex as rx
 from .table import generic_table, get_auto_columns
+from ...states.login.login_state import AuthState
 from ...states.clients.client_table_order_state import ClientTableOrderState
 from ...dtos.clients.client_table_order_dto import ClientTableOrderDTO
 from ...states.work_orders.orders_detail_state import OrderDetailState
@@ -79,23 +80,26 @@ def render_order_row(order: ClientTableOrderDTO):
                     cursor="pointer",
                 ),
                 rx.cond(
-                    ClientTableOrderState.pending_delete_id == order.id,
-                    rx.tooltip(
+                    AuthState.es_admin,
+                    rx.cond(
+                        ClientTableOrderState.pending_delete_id == order.id,
+                        rx.tooltip(
+                            rx.icon_button(
+                                rx.icon("trash-2", size=18),
+                                on_click=ClientTableOrderState.confirm_delete(order.id),
+                                variant="soft",
+                                color_scheme="red",
+                                cursor="pointer",
+                            ),
+                            content="¿Confirmar eliminación? Click para confirmar",
+                        ),
                         rx.icon_button(
                             rx.icon("trash-2", size=18),
-                            on_click=ClientTableOrderState.confirm_delete(order.id),
-                            variant="soft",
-                            color_scheme="red",
+                            on_click=ClientTableOrderState.request_delete(order.id),
+                            variant="ghost",
+                            color_scheme="gray",
                             cursor="pointer",
                         ),
-                        content="¿Confirmar eliminación? Click para confirmar",
-                    ),
-                    rx.icon_button(
-                        rx.icon("trash-2", size=18),
-                        on_click=ClientTableOrderState.request_delete(order.id),
-                        variant="ghost",
-                        color_scheme="gray",
-                        cursor="pointer",
                     ),
                 ),
                 spacing="1",

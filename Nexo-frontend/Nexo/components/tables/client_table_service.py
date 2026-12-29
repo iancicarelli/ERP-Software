@@ -1,5 +1,6 @@
 import reflex as rx
 from .table import generic_table, get_auto_columns 
+from ...states.login.login_state import AuthState
 from ...states.clients.client_table_service_state import ClientTableServiceState
 from ...dtos.clients.client_table_service_dto import ClientTableServiceDTO
 from ...states.service.service_detail_state import ServiceDetailState
@@ -65,23 +66,26 @@ def render_service_row(service: ClientTableServiceDTO):
                     cursor="pointer",
                 ),
                 rx.cond(
-                    ClientTableServiceState.pending_delete_id == service.id,
-                    rx.tooltip(
+                    AuthState.es_admin,
+                    rx.cond(
+                        ClientTableServiceState.pending_delete_id == service.id,
+                        rx.tooltip(
+                            rx.icon_button(
+                                rx.icon("trash-2", size=18),
+                                on_click=ClientTableServiceState.confirm_delete(service.id),
+                                variant="soft",
+                                color_scheme="red",
+                                cursor="pointer",
+                            ),
+                            content="¿Confirmar eliminación? Click para confirmar",
+                        ),
                         rx.icon_button(
                             rx.icon("trash-2", size=18),
-                            on_click=ClientTableServiceState.confirm_delete(service.id),
-                            variant="soft",
-                            color_scheme="red",
+                            on_click=ClientTableServiceState.request_delete(service.id),
+                            variant="ghost",
+                            color_scheme="gray",
                             cursor="pointer",
                         ),
-                        content="¿Confirmar eliminación? Click para confirmar",
-                    ),
-                    rx.icon_button(
-                        rx.icon("trash-2", size=18),
-                        on_click=ClientTableServiceState.request_delete(service.id),
-                        variant="ghost",
-                        color_scheme="gray",
-                        cursor="pointer",
                     ),
                 ),
                 spacing="1",

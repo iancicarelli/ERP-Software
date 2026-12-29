@@ -22,8 +22,8 @@ const CONFIG = {
 
 function servicio(
   overrides: Partial<typeof CONFIG> = {},
-  usuarios: Array<{ id: number; username: string; is_staff: boolean }> = [
-    { id: 2, username: 'demo', is_staff: false },
+  usuarios: Array<{ id: number; username: string; rol: string }> = [
+    { id: 2, username: 'demo', rol: 'tecnico' },
   ],
 ): DemoSessionService {
   const valores = { ...CONFIG, ...overrides };
@@ -125,12 +125,13 @@ describe('DemoSessionService', () => {
       await expect(servicio().usuario()).resolves.toEqual({
         id: 2,
         username: 'demo',
-        is_staff: false,
+        rol: 'admin',
+        sid: null,
       });
     });
 
     it('cae al primer usuario si no se sembró el de demo', async () => {
-      const demo = servicio({}, [{ id: 1, username: 'admin', is_staff: true }]);
+      const demo = servicio({}, [{ id: 1, username: 'admin', rol: 'admin' }]);
 
       await expect(demo.usuario()).resolves.toMatchObject({ username: 'admin' });
     });

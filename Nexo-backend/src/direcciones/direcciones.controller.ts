@@ -12,6 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 
+import { Roles, TODOS_LOS_ROLES } from '../auth';
 import { paginated, Pagination, PaginationParams, RawQuery } from '../common';
 import { DireccionesService } from './direcciones.service';
 import { DireccionWriteDto } from './dto/direccion.dto';
@@ -27,6 +28,7 @@ import { DireccionWriteDto } from './dto/direccion.dto';
  * | `/direcciones/{id}/` | PUT | 200 | edición |
  * | `/direcciones/{id}/` | DELETE | **204** | botón de la tabla |
  */
+@Roles(...TODOS_LOS_ROLES)
 @Controller('direcciones')
 export class DireccionesController {
   constructor(private readonly direcciones: DireccionesService) {}
@@ -42,16 +44,19 @@ export class DireccionesController {
     return this.direcciones.obtener(id);
   }
 
+  @Roles('admin', 'vendedor')
   @Post()
   crear(@Body() dto: DireccionWriteDto) {
     return this.direcciones.crear(dto);
   }
 
+  @Roles('admin', 'vendedor')
   @Put(':id')
   actualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: DireccionWriteDto) {
     return this.direcciones.actualizar(id, dto);
   }
 
+  @Roles('admin')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   eliminar(@Param('id', ParseIntPipe) id: number): Promise<void> {

@@ -173,7 +173,10 @@ def clients_page() -> rx.Component:
                 rx.hstack(
                     client_filter_menu(),
                     rx.spacer(),
-                    add_button("Nuevo cliente", on_click=rx.redirect("/client/add")),
+                    rx.cond(
+                        AuthState.puede_editar,
+                        add_button("Nuevo cliente", on_click=rx.redirect("/client/add")),
+                    ),
                     width="100%",
                     align_items="center",
                 ),
@@ -270,7 +273,7 @@ def clients_page() -> rx.Component:
                 actions_loading=ClientActionsState.actions_loading,
                 actions=[
                     {"value": "sumar_montos_deuda_action", "label": "Sumar montos y deuda"},
-                    {"value": "exportar_clientes_csv", "label": "Exportar a CSV"},
+                    {"value": "exportar_clientes_csv", "label": "Exportar a CSV", "permiso": AuthState.puede_finanzas},
                 ],
                 on_action_change=ClientActionsState.set_selected_action,
                 on_ejecutar=ClientActionsState.ejecutar_accion,

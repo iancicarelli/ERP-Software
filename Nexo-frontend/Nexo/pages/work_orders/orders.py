@@ -237,7 +237,10 @@ def filter_controls() -> rx.Component:
                 on_toggle=OrderTableState.toggle_column,
             ),
             rx.spacer(),
-            add_button("Nueva Orden", on_click=rx.redirect("/order/add")),
+            rx.cond(
+                AuthState.puede_editar,
+                add_button("Nueva Orden", on_click=rx.redirect("/order/add")),
+            ),
             width="100%",
             align="center",
             spacing="3",
@@ -356,7 +359,7 @@ def orders_page() -> rx.Component:
                 selected_action=OrderActionsState.selected_action,
                 actions_loading=OrderActionsState.actions_loading,
                 actions=[
-                    {"value": "exportar_ordenes_csv", "label": "Exportar a CSV"},
+                    {"value": "exportar_ordenes_csv", "label": "Exportar a CSV", "permiso": AuthState.puede_finanzas},
                     {"value": "imprimir_orden_de_trabajo", "label": "Imprimir Orden de Trabajo"},
                 ],
                 on_action_change=OrderActionsState.set_selected_action,

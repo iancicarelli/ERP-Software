@@ -13,6 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 
+import { Roles } from '../auth';
 import {
   accionNoSoportada,
   BulkActionDto,
@@ -60,6 +61,7 @@ import { TransferenciasService } from './transferencias.service';
  * masiva de golpe.
  * ============================================================================
  */
+@Roles('admin', 'finanzas', 'vendedor')
 @Controller('transferencias')
 export class TransferenciasController {
   constructor(private readonly transferencias: TransferenciasService) {}
@@ -82,6 +84,7 @@ export class TransferenciasController {
    * misma respuesta de resumen. Va **antes** que `:id` por la razón de siempre
    * (si no, Nest intentaría parsear "import" como entero).
    */
+  @Roles('admin', 'finanzas')
   @Post('import')
   @HttpCode(HttpStatus.OK)
   importar(@Body() dto: ImportTransferenciasDto) {
@@ -100,6 +103,7 @@ export class TransferenciasController {
    * El día que exista la API externa, esta ruta no cambia de forma: cambia de
    * dónde sale el folio.
    */
+  @Roles('admin', 'finanzas')
   @Post('bulk-action')
   @HttpCode(HttpStatus.OK)
   async bulkAction(@Body() dto: BulkActionDto): Promise<Record<string, unknown>> {
@@ -114,6 +118,7 @@ export class TransferenciasController {
     throw accionNoSoportada(dto.action);
   }
 
+  @Roles('admin', 'finanzas')
   @Patch(':id')
   asignarCliente(
     @Param('id', ParseIntPipe) id: number,
@@ -131,6 +136,7 @@ export class TransferenciasController {
    * pisa al primero—, así que el PUT quedaría devolviendo 404 sin que nada lo
    * avise. Se verificó leyendo las rutas que mapea Nest al arrancar.
    */
+  @Roles('admin', 'finanzas')
   @Put(':id')
   asignarClientePut(
     @Param('id', ParseIntPipe) id: number,

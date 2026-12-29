@@ -22,6 +22,7 @@ from .pages.login import login
 from .pages.management.erros.error_page import not_found
 from .pages.metrics.metrics_menu import metrics_menu
 from .pages.metrics.tickets.ticket import mensual_ticket
+from .pages.management.users.users import users
 from .pages.management.addresses.direction_add import direction_add_view
 from .pages.management.addresses.direction_detail import direction_view
 
@@ -55,5 +56,6 @@ app.add_page(order_view)
 app.add_page(order_add_view)
 app.add_page(metrics_menu)
 app.add_page(mensual_ticket)
+app.add_page(users)
 app.add_page(login)
 app.add_page(not_found)

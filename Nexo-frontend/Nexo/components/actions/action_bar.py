@@ -7,7 +7,9 @@ def action_bar(
     selected_count: rx.Var,
     selected_action: rx.Var,
     actions_loading: rx.Var,
-    actions: List[dict],        # [{"value": "...", "label": "..."}, ...]
+    # [{"value": "...", "label": "..."}, ...]. Con "permiso" (un Var bool),
+    # la acción solo aparece si se cumple.
+    actions: List[dict],
     on_action_change,
     on_ejecutar,
     on_clear,
@@ -48,7 +50,12 @@ def action_bar(
                 rx.select.trigger(placeholder="Seleccionar acción...", width="260px"),
                 rx.select.content(
                     *[
-                        rx.select.item(action["label"], value=action["value"])
+                        rx.cond(
+                            action["permiso"],
+                            rx.select.item(action["label"], value=action["value"]),
+                        )
+                        if "permiso" in action
+                        else rx.select.item(action["label"], value=action["value"])
                         for action in actions
                     ],
                 ),

@@ -579,3 +579,13 @@ class EquipoDetailState(GenericDetailState):
         # POST logic + CacheSignalState.invalidate()
         ...
 ```
+
+## Roles
+
+- `config/permisos.py` maps routes to roles; `AuthState` exposes `es_admin`, `es_tecnico`,
+  `puede_editar`, `puede_finanzas`, `ve_finanzas` for `rx.cond`. This only hides UI: the
+  backend authorizes.
+- Wrap editable forms in `editable_si(AuthState.puede_editar, ...)` for read-only roles.
+- Never cache per-user data in a `ClassVar`: it is shared by every visitor.
+- `LocalStorage` vars are strings. Do not annotate them as `bool` ("false" is truthy).
+- Production runs `servir.py` (UI and websocket on one port, compiled at image build).

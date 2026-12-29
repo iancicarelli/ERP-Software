@@ -54,7 +54,8 @@ Todas las rutas cuelgan de `/api`.
 | Área | Rutas |
 |------|-------|
 | Salud | `GET /health` |
-| Autenticación | `POST /token/`, `/token/refresh/`, `/token/verify/` |
+| Autenticación | `POST /token/`, `/token/refresh/`, `/token/verify/`, `/token/logout/` |
+| Usuarios (solo admin) | `/usuarios/`, `/usuarios/{id}/`, `/usuarios/{id}/password/` |
 | Dashboard | `GET /dashboard/stats/` |
 | Clientes | `/clientes/` (GET, POST) · `/clientes/{id}/` (GET, PUT, DELETE) · `/clientes/all-ids/` · `/clientes/bulk-action/` |
 | Direcciones | `/direcciones/` (GET, POST) · `/direcciones/{id}/` (GET, PUT, DELETE) |
@@ -93,3 +94,10 @@ Se validan al arrancar (`src/config/env.validation.ts`) y están comentadas en e
 > `NODE_ENV=production`, pero hoy no lo logra: en Joi, el `valid('strict')`
 > condicional se suma a los valores permitidos en vez de reemplazarlos. Hasta que
 > se corrija, `strict` en producción depende de quien configura el entorno.
+
+## Permisos
+
+Cada ruta declara quién puede usarla con `@Roles()`; una ruta sin declarar responde 403.
+La tabla completa está en `src/auth/permisos.spec.ts`, que falla si una ruta nueva no
+está en ella. El guard lee la sesión y el usuario en cada request, así que cerrar sesión,
+desactivar una cuenta o cambiarle el rol rige al instante.

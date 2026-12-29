@@ -109,6 +109,7 @@ interface Registro {
   ordenCreate?: { data?: Record<string, unknown> };
   ordenUpdate?: { where?: unknown; data?: Record<string, unknown> };
   clienteFindFirst?: { where?: unknown };
+  ordenFindUnique?: { where?: unknown };
   notaFindMany?: { where?: unknown };
   notaCreate?: { data?: Record<string, unknown> };
 }
@@ -128,8 +129,10 @@ const prismaFalso = {
       registro.ordenFindMany = args;
       return Promise.resolve(args?.select ? [{ id: 6329 }, { id: 6330 }] : [ORDEN_FILA]);
     },
-    findUnique: ({ where }: { where: { id: number } }) =>
-      Promise.resolve(where.id === ORDEN_FILA.id ? ORDEN_FILA : null),
+    findUnique: (args: { where: { id: number } }) => {
+      registro.ordenFindUnique = args;
+      return Promise.resolve(args.where.id === ORDEN_FILA.id ? ORDEN_FILA : null);
+    },
     create: (args: { data: Record<string, unknown> }) => {
       registro.ordenCreate = args;
       return Promise.resolve(ORDEN_FILA);
@@ -165,13 +168,16 @@ const prismaFalso = {
  * acá (es de otro módulo), pero `POST /notas-ordenes/` lee `@CurrentUser()` y
  * sin esto no habría forma de comprobar que `added_by` sale del token.
  */
+let rolActual = 'admin';
+
 @Injectable()
 class UsuarioFalsoMiddleware implements NestMiddleware {
   use(req: Request, _res: Response, next: NextFunction) {
     (req as Request & { user?: unknown }).user = {
       id: 1,
       username: 'admin',
-      is_staff: true,
+      rol: rolActual,
+      sid: 'sesion-1',
     };
     next();
   }
@@ -573,6 +579,88 @@ describe('Órdenes sobre HTTP', () => {
 
       expect(status).toBe(400);
       expect(Object.keys(body)).toEqual(['orden_trabajo']);
+    });
+  });
+
+  // ── Rol técnico ───────────────────────────────────────────────────────────
+
+  describe('PATCH /api/ordenes/{id}/', () => {
+    it('solo escribe los campos de avance, aunque manden otros', async () => {
+      const { status } = await pedir('/ordenes/6329/', {
+        method: 'PATCH',
+        body: JSON.stringify({ estado: 3, observacion: ' listo ', monto: 1, tecnico: 9 }),
+      });
+
+      expect(status).toBe(200);
+      const escrito = Object.entries(registro.ordenUpdate?.data ?? {}).filter(
+        ([, valor]) => valor !== undefined,
+      );
+      expect(Object.fromEntries(escrito)).toEqual({ estado_id: 3, observacion: 'listo' });
+    });
+
+    it('no deja la orden sin estado', async () => {
+      const { status, body } = await pedir('/ordenes/6329/', {
+        method: 'PATCH',
+        body: JSON.stringify({ estado: null }),
+      });
+
+      expect(status).toBe(400);
+      expect(Object.keys(body)).toEqual(['estado']);
+    });
+  });
+
+  describe('un técnico solo alcanza sus órdenes', () => {
+    const PROPIAS = { tecnico: { is: { usuario_id: 1 } } };
+
+    beforeEach(() => {
+      rolActual = 'tecnico';
+      registro.ordenCount = undefined;
+    });
+    afterEach(() => {
+      rolActual = 'admin';
+    });
+
+    it('en el listado, incluso filtrando por otro técnico', async () => {
+      await pedir('/ordenes/?tecnico_nombre1=Otro');
+
+      expect(registro.ordenFindMany?.where).toEqual({ AND: [expect.any(Object), PROPIAS] });
+      expect(registro.ordenCount?.where).toEqual(registro.ordenFindMany?.where);
+    });
+
+    it('en `all-ids`', async () => {
+      await pedir('/ordenes/all-ids/');
+      expect(registro.ordenFindMany?.where).toMatchObject({ AND: [{}, PROPIAS] });
+    });
+
+    it('en la ficha', async () => {
+      await pedir('/ordenes/6329/');
+      expect(registro.ordenFindUnique?.where).toEqual({ id: 6329, ...PROPIAS });
+    });
+
+    it('al guardar un avance', async () => {
+      await pedir('/ordenes/6329/', { method: 'PATCH', body: JSON.stringify({ estado: 3 }) });
+      expect(registro.ordenUpdate?.where).toEqual({ id: 6329, ...PROPIAS });
+    });
+
+    it('al leer notas', async () => {
+      await pedir('/notas-ordenes/?orden_trabajo_id=6329');
+      expect(registro.notaFindMany?.where).toEqual({
+        AND: [{ AND: [{ orden_trabajo_id: 6329 }] }, { orden_trabajo: PROPIAS }],
+      });
+    });
+
+    it('al escribir una nota: la orden ajena responde como inexistente', async () => {
+      const contar = jest.spyOn(prismaFalso.ordenTrabajo, 'count').mockResolvedValue(0);
+      const { status, body } = await pedir('/notas-ordenes/', {
+        method: 'POST',
+        body: JSON.stringify({ orden_trabajo: 1, nota: 'hola' }),
+      });
+
+      expect(status).toBe(400);
+      expect(Object.keys(body)).toEqual(['orden_trabajo']);
+      expect(contar).toHaveBeenCalledWith({ where: { id: 1, ...PROPIAS } });
+      expect(registro.notaCreate).toBeUndefined();
+      contar.mockRestore();
     });
   });
 });

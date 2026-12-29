@@ -1,6 +1,7 @@
 import reflex as rx
 from ...template import template
 from ...components.forms.order_form import order_form
+from ...components.forms.solo_lectura import editable_si
 from ...components.navigation.back_button import back_button
 from ...states.work_orders.orders_detail_state import OrderDetailState
 from ...states.relations.order_dropdown_state import OrderDropdownState
@@ -12,6 +13,7 @@ from ...config.order.order_detail_config import (
     FIELDS_ORDER_CLIENTE,
     FIELDS_ORDER_SERVICIO,
     FIELDS_ORDER_INSTALACION,
+    FIELDS_ORDER_AVANCE,
     FIELDS_ORDER_ESTADO,
     FIELDS_UBICACION_PERSONAL,
 )
@@ -45,77 +47,94 @@ def order_detail_content() -> rx.Component:
                 rx.cond(
                     OrderDetailState.orden,
                     rx.vstack(
-                        order_form(
-                            title="INFORMACION DE KOBOTOOLBOX",
-                            data=OrderDetailState.orden,
-                            fields=FIELDS_ORDER_CLIENTE,
-                            mode="view",
-                            columns="2",
+                        rx.cond(
+                            AuthState.es_tecnico,
+                            order_form(
+                                title="AVANCE DEL TRABAJO",
+                                data=OrderDetailState.orden,
+                                fields=inject_options(FIELDS_ORDER_AVANCE, OPTIONS),
+                                mode="edit",
+                                columns="2",
+                            ),
                         ),
 
-                        order_form(
-                            title="INFORMACION ADMINISTRATIVA",
-                            data=OrderDetailState.orden,
-                            fields=inject_options(FIELDS_UBICACION_PERSONAL, OPTIONS),
-                            mode="edit",
-                            columns="2",
-                        ),
+                        editable_si(
+                            AuthState.puede_editar,
+                            order_form(
+                                title="INFORMACION DE KOBOTOOLBOX",
+                                data=OrderDetailState.orden,
+                                fields=FIELDS_ORDER_CLIENTE,
+                                mode="view",
+                                columns="2",
+                            ),
 
-                        order_form(
-                            title="INFORMACION DE SERVICIO",
-                            data=OrderDetailState.orden,
-                            fields=inject_options(FIELDS_ORDER_SERVICIO, OPTIONS),
-                            mode="edit",
-                            columns="2",
-                        ),
+                            order_form(
+                                title="INFORMACION ADMINISTRATIVA",
+                                data=OrderDetailState.orden,
+                                fields=inject_options(FIELDS_UBICACION_PERSONAL, OPTIONS),
+                                mode="edit",
+                                columns="2",
+                            ),
 
-                        order_form(
-                            title="INFORMACION DE FACTIBILIDAD",
-                            data=OrderDetailState.orden,
-                            fields=FIELDS_ORDER_INSTALACION,
-                            mode="edit",
-                            columns="2",
-                        ),
+                            order_form(
+                                title="INFORMACION DE SERVICIO",
+                                data=OrderDetailState.orden,
+                                fields=inject_options(FIELDS_ORDER_SERVICIO, OPTIONS),
+                                mode="edit",
+                                columns="2",
+                            ),
 
-                        order_form(
-                            title="INFORMACION DE GESTION",
-                            data=OrderDetailState.orden,
-                            fields=inject_options(FIELDS_ORDER_ESTADO, OPTIONS),
-                            mode="edit",
-                            columns="2",
+                            order_form(
+                                title="INFORMACION DE FACTIBILIDAD",
+                                data=OrderDetailState.orden,
+                                fields=FIELDS_ORDER_INSTALACION,
+                                mode="edit",
+                                columns="2",
+                            ),
+
+                            order_form(
+                                title="INFORMACION DE GESTION",
+                                data=OrderDetailState.orden,
+                                fields=inject_options(FIELDS_ORDER_ESTADO, OPTIONS),
+                                mode="edit",
+                                columns="2",
+                            ),
                         ),
 
                         order_notas_section(),
 
-                        rx.hstack(
-                            rx.button(
-                                rx.cond(
-                                    OrderDetailState.is_saving,
-                                    rx.hstack(
-                                        rx.spinner(size="1"),
-                                        rx.text("Guardando..."),
-                                        spacing="2",
-                                        align="center",
+                        rx.cond(
+                            AuthState.puede_anotar,
+                            rx.hstack(
+                                rx.button(
+                                    rx.cond(
+                                        OrderDetailState.is_saving,
+                                        rx.hstack(
+                                            rx.spinner(size="1"),
+                                            rx.text("Guardando..."),
+                                            spacing="2",
+                                            align="center",
+                                        ),
+                                        rx.text("Guardar Cambios"),
                                     ),
-                                    rx.text("Guardar Cambios"),
+                                    on_click=OrderDetailState.save_entity,
+                                    disabled=OrderDetailState.is_saving,
+                                    color_scheme="green",
                                 ),
-                                on_click=OrderDetailState.save_entity,
-                                disabled=OrderDetailState.is_saving,
-                                color_scheme="green",
-                            ),
-                            rx.cond(
-                                OrderDetailState.error,
-                                rx.text(
+                                rx.cond(
                                     OrderDetailState.error,
-                                    color="red",
-                                    size="2",
+                                    rx.text(
+                                        OrderDetailState.error,
+                                        color="red",
+                                        size="2",
+                                    ),
                                 ),
+                                width="100%",
+                                justify="end",
+                                padding_top="4",
+                                align="center",
+                                spacing="4",
                             ),
-                            width="100%",
-                            justify="end",
-                            padding_top="4",
-                            align="center",
-                            spacing="4",
                         ),
 
                         spacing="6",

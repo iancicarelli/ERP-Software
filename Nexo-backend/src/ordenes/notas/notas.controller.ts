@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 
+import { Roles, TODOS_LOS_ROLES } from '../../auth';
 import { AuthenticatedUser, CurrentUser } from '../../auth';
 import { paginated, Pagination, PaginationParams, RawQuery } from '../../common';
 import { NotaWriteDto } from './dto/nota.dto';
@@ -19,20 +20,26 @@ import { NotasService } from './notas.service';
  * Se respeta la envoltura DRF porque es lo que hace el resto de la API.
  * ============================================================================
  */
+@Roles(...TODOS_LOS_ROLES)
 @Controller('notas-ordenes')
 export class NotasController {
   constructor(private readonly notas: NotasService) {}
 
   @Get()
-  async listar(@Query() query: RawQuery, @Pagination() pagina: PaginationParams) {
-    const [count, resultados] = await this.notas.listar(query, pagina);
+  async listar(
+    @Query() query: RawQuery,
+    @Pagination() pagina: PaginationParams,
+    @CurrentUser() usuario?: AuthenticatedUser,
+  ) {
+    const [count, resultados] = await this.notas.listar(query, pagina, usuario);
     return paginated(count, resultados);
   }
 
+  @Roles('admin', 'vendedor', 'tecnico')
   @Post()
   // 201 es el default de Nest para POST y lo que el frontend compara
   // (`if response.status_code == 201`).
   crear(@Body() dto: NotaWriteDto, @CurrentUser() usuario?: AuthenticatedUser) {
-    return this.notas.crear(dto, usuario?.id ?? null);
+    return this.notas.crear(dto, usuario);
   }
 }
