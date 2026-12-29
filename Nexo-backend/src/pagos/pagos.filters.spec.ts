@@ -137,7 +137,12 @@ describe('PAGO_FILTERS', () => {
       // Un pago sin conciliar tiene `cliente_id` en null: filtrar por la
       // relación lo dejaría invisible justo cuando se lo busca por RUT.
       expect(clausulas({ cliente_rut: '16.204' })).toEqual([
-        { cliente_rut: { contains: '16.204', mode: 'insensitive' } },
+        {
+          OR: [
+            { cliente_rut: { contains: '16.204', mode: 'insensitive' } },
+            { cliente_rut: { contains: '16204', mode: 'insensitive' } },
+          ],
+        },
       ]);
     });
 

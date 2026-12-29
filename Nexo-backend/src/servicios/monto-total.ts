@@ -1,4 +1,7 @@
+import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+
+import { cabeEnInt4 } from '../common';
 
 /**
  * ============================================================================
@@ -8,7 +11,7 @@ import { Prisma } from '@prisma/client';
  * cliente. Es un campo DERIVADO: nadie lo escribe a mano.
  *
  * **Por qué solo los activos:** un servicio dado de baja no se cobra. Es una
- * interpretación, no un dato del contrato: ni `DATABASE_SCHEMA.md` ni el
+ * interpretación, no un dato del contrato: ni `docs/historial/esquema-propuesto.md` ni el
  * frontend definen qué suma `monto_total`. Si negocio dice que la baja no
  * descuenta hasta fin de mes, se cambia acá y en ningún otro lado — por eso
  * este archivo existe en vez de tener el `aggregate` repetido en dos servicios.
@@ -62,8 +65,18 @@ export async function recalcularMontoTotal(
   tx: Prisma.TransactionClient,
   clienteId: number,
 ): Promise<void> {
+  const monto_total = await sumaDeServiciosActivos(tx, clienteId);
+
+  // La suma puede no entrar aunque cada monto sí. Al lanzar dentro de la
+  // transacción, el servicio que la desbordó tampoco se guarda.
+  if (!cabeEnInt4(monto_total)) {
+    throw new BadRequestException({
+      monto: ['El total del cliente superaría el máximo permitido.'],
+    });
+  }
+
   await tx.cliente.update({
     where: { id: clienteId },
-    data: { monto_total: await sumaDeServiciosActivos(tx, clienteId) },
+    data: { monto_total },
   });
 }

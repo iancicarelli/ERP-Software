@@ -2,10 +2,11 @@ import reflex as rx
 from typing import Any, Dict, List
 from ...dtos.clients.client_table_order_dto import ClientTableOrderDTO
 from ..table.table_state import BaseTableState
+from ..work_orders.order_delete import eliminar_orden
 
 class ClientTableOrderState(BaseTableState):
     ordenes: List[ClientTableOrderDTO] = []
-    current_client_rut: str = ""
+    current_client_id: int = 0
     pending_delete_id: int = 0
 
     def get_endpoint(self) -> str:
@@ -17,15 +18,15 @@ class ClientTableOrderState(BaseTableState):
     def clear_items(self):
         self.ordenes = []
 
-    async def get_filters(self) -> Dict[str, Any]:
-        if self.current_client_rut:
-            return {"rut": self.current_client_rut}
+    async def _get_filters(self) -> Dict[str, Any]:
+        if self.current_client_id:
+            return {"cliente_id": self.current_client_id}
         return {}
 
-    async def load_orders_for_client(self, rut: str):
-        self.current_client_rut = rut
+    async def load_orders_for_client(self, client_id: int):
+        self.current_client_id = client_id
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     def transform_item(self, item: dict) -> ClientTableOrderDTO:
         def clean_date(val):
@@ -74,37 +75,6 @@ class ClientTableOrderState(BaseTableState):
         self.pending_delete_id = 0
 
     async def confirm_delete(self, order_id: int):
-        from ...states.cache.cache_signal_state import CacheSignalState
-        from ...states.clients.client_detail_state import ClientDetailState
-
         self.pending_delete_id = 0
-
-        try:
-            from ...config.settings import API_BASE_URL
-            response = await self.fetch_with_auth(
-                url=f"{API_BASE_URL}/ordenes/{order_id}/",
-                method="DELETE",
-            )
-
-            if not response:
-                yield rx.toast.error("No se pudo conectar con el servidor")
-                return
-
-            if response.status_code == 401:
-                yield self.logout()
-                return
-
-            if response.status_code in (200, 204):
-                yield rx.toast.success("Orden eliminada correctamente")
-                yield CacheSignalState.invalidate(self.get_endpoint())
-                yield ClientDetailState.reload_cliente()
-            else:
-                error_body = ""
-                try:
-                    error_body = str(response.json())
-                except Exception:
-                    error_body = response.text
-                yield rx.toast.error(f"Error {response.status_code}: {error_body}")
-
-        except Exception as e:
-            yield rx.toast.error(f"Error al eliminar: {str(e)}")
+        async for evento in eliminar_orden(self, order_id):
+            yield evento

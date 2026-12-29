@@ -12,6 +12,7 @@ import {
   nombreDelConstraint,
   PaginationParams,
   RawQuery,
+  vacioANull,
 } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -197,12 +198,6 @@ function aDatosPrisma(dto: DireccionWriteDto): Prisma.DireccionUncheckedCreateIn
     coordenadas: vacioANull(dto.coordenadas),
     monto: dto.monto,
   };
-}
-
-function vacioANull(valor: string | undefined): string | null | undefined {
-  if (valor === undefined) return undefined;
-  const limpio = valor.trim();
-  return limpio === '' ? null : limpio;
 }
 
 function traducirErrorDePrisma(error: unknown): unknown {

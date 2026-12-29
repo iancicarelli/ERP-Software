@@ -290,6 +290,15 @@ describe('Direcciones sobre HTTP', () => {
       expect(status).toBe(400);
       expect(Object.keys(body)).toEqual(['cliente']);
     });
+
+    it('acepta `null` en los textos opcionales', async () => {
+      const { status } = await pedir('/direcciones/', {
+        method: 'POST',
+        body: JSON.stringify({ ...CUERPO_VALIDO, sucursal: null, coordenadas: null }),
+      });
+
+      expect(status).toBe(201);
+    });
   });
 
   describe('PUT /api/direcciones/{id}/', () => {

@@ -116,9 +116,6 @@ class ClientAddState(GenericDetailState):
             if not self.cliente.apellido1 or not self.cliente.apellido1.strip():
                 yield rx.toast.warning("Debe ingresar el apellido paterno")
                 return
-            if not self.cliente.apellido2 or not self.cliente.apellido2.strip():
-                yield rx.toast.warning("Debe ingresar el apellido materno")
-                return
 
             post_payload = {
                 "rut": self.cliente.rut,

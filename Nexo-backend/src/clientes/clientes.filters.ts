@@ -22,9 +22,10 @@ import { FilterMap } from '../common';
 export const CLIENTE_FILTERS: FilterMap = {
   search: {
     type: 'search',
-    fields: ['nombre1', 'apellido1', 'apellido2', 'rut'],
+    fields: ['nombre1', 'apellido1', 'apellido2'],
+    rutFields: ['rut'],
   },
-  rut: { type: 'icontains', field: 'rut' },
+  rut: { type: 'rut', field: 'rut' },
   id: { type: 'exact', field: 'id', cast: 'int' },
 
   fecha_creacion: { type: 'daterange', field: 'fecha_creacion' },

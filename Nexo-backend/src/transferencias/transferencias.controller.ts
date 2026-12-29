@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Put,
@@ -17,6 +16,7 @@ import { Roles } from '../auth';
 import {
   accionNoSoportada,
   BulkActionDto,
+  IdPipe,
   ImportTransferenciasDto,
   paginated,
   Pagination,
@@ -121,7 +121,7 @@ export class TransferenciasController {
   @Roles('admin', 'finanzas')
   @Patch(':id')
   asignarCliente(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', IdPipe) id: number,
     @Body() dto: AsignarClienteDto,
   ) {
     return this.transferencias.asignarCliente(id, dto);
@@ -139,7 +139,7 @@ export class TransferenciasController {
   @Roles('admin', 'finanzas')
   @Put(':id')
   asignarClientePut(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', IdPipe) id: number,
     @Body() dto: AsignarClienteDto,
   ) {
     return this.transferencias.asignarCliente(id, dto);

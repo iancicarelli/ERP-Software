@@ -1,9 +1,9 @@
 import reflex as rx
 import httpx
 import asyncio
-from typing import Optional, ClassVar
+from typing import Any, Optional, ClassVar
 
-from ...config.settings import DEMO_MODE
+from ...config.settings import API_BASE_URL, DEMO_MODE
 from ..login.login_state import AuthState
 
 
@@ -37,6 +37,41 @@ class APIState(AuthState):
         if cls._refresh_lock is None:
             cls._refresh_lock = asyncio.Lock()
         return cls._refresh_lock
+
+    async def _traer_todo(
+        self, endpoint: str, params: dict | None = None, page_size: int = 500
+    ) -> tuple[list[dict] | None, Any]:
+        """
+        Todas las páginas de un listado: `(filas, None)`.
+
+        Si falla cualquier página devuelve `(None, salida)`: una lista a medias
+        no se puede distinguir de una completa y terminaría en caché. `salida`
+        es la redirección a /login cuando fue un 401; hay que devolverla desde
+        el evento para que llegue al navegador.
+        """
+        filas: list[dict] = []
+        page = 1
+        while True:
+            response = await self.fetch_with_auth(
+                url=f"{API_BASE_URL}{endpoint}",
+                params={**(params or {}), "page": page, "page_size": page_size},
+            )
+            if response is None or response.status_code != 200:
+                print(
+                    f"Error API {endpoint} (página {page}): "
+                    f"{response.status_code if response is not None else 'Sin respuesta'}"
+                )
+                if response is not None and response.status_code == 401:
+                    return None, self.logout()
+                return None, None
+
+            data = response.json()
+            if isinstance(data, list):
+                return data, None
+            filas.extend(data["results"])
+            if data.get("next") is None:
+                return filas, None
+            page += 1
 
     async def fetch_with_auth(
         self,

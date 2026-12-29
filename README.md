@@ -1,114 +1,122 @@
-# Nexo ERP
+# Nexo
 
-Panel de gestión para un proveedor de internet y TV: clientes, direcciones,
-servicios contratados, órdenes de trabajo en terreno, y conciliación de pagos y
-transferencias.
+**Nexo es un sistema web para administrar una empresa que vende internet y televisión.** Reúne en un
+solo lugar a los clientes, los servicios que contrataron, las visitas de los técnicos y los pagos.
 
-| Componente | Stack | Directorio |
-|-----------|-------|-----------|
-| Frontend | Reflex 0.8 (Python → React) | [`Nexo-frontend/`](Nexo-frontend/README.md) |
-| Backend | NestJS 11 · Prisma 6 · TypeScript | [`Nexo-backend/`](Nexo-backend/README.md) |
-| Base de datos | PostgreSQL 16 | contenedor `db` |
-| Entorno | Docker Compose | raíz |
+Está pensado para empresas pequeñas y medianas donde ventas, finanzas y terreno trabajan sobre los
+mismos datos. Resuelve un problema común: cuando cada área lleva su propia planilla, nadie sabe con
+certeza quién debe, qué se instaló ni qué visita está pendiente.
 
-## Qué tiene de interesante
+Es un proyecto de portafolio en desarrollo. Los datos que muestra son ficticios.
 
-El frontend se escribió contra una API Django REST Framework. El backend se
-rehízo en NestJS **respetando ese contrato**, así que el trabajo no fue un CRUD
-desde cero sino encajar en una interfaz que ya existía:
+## Capturas
 
-- **Capa de compatibilidad DRF** — paginación `{count, next, previous, results}`,
-  errores por campo y JWT estilo SimpleJWT, resuelto una sola vez en
-  `src/common/`.
-- **Motor de filtros declarativo** — más de 100 parámetros de filtro, con
-  cuatro convenciones de nombres, descritos como datos por entidad. Listado y
-  selección masiva comparten el mismo mapa.
-- **Dashboard en un request** — 37 métricas que antes eran ~37 llamadas HTTP
-  salen de cinco consultas con `COUNT(*) FILTER`, una por tabla.
-- **Ingesta idempotente** de pagos y transferencias por clave natural:
-  reimportar un archivo actualiza en vez de duplicar.
-- **Acciones masivas** — CSV por streaming, sumas y órdenes de trabajo en PDF.
-- **Roles** — administrador, finanzas, vendedor y técnico, cada uno con sus pantallas
-  y permisos; el técnico solo ve las órdenes que tiene asignadas
-- **Usuarios** — un administrador crea cuentas, cambia roles y las desactiva
-- **Modo demo** — se recorre sin login, con presupuesto de tiempo y de requests
-  por visitante.
+**Resumen del negocio**
 
-El backend tiene 537 tests (28 suites, 93 % de líneas cubiertas).
+![Pantalla de inicio con totales de clientes, órdenes, servicios y pagos](screenshots/dashboard.png)
 
----
+**Clientes**
 
-## Levantar el entorno
+![Listado de clientes con RUT, correo, teléfono y sector](screenshots/clientes.png)
 
-Requisitos: Docker y Docker Compose.
+**Ficha de un cliente**
 
-```bash
-cp .env.example .env
-docker compose up -d --build
-```
+![Ficha de un cliente con sus datos personales y administrativos](screenshots/ficha-de-cliente.png)
 
-El backend crea las tablas al arrancar y, si la base está vacía, siembra usuarios,
-catálogos y datos de ejemplo.
+**Órdenes de trabajo**
 
-Con el `.env.example` tal cual (`AUTH_MODE=demo`), http://localhost:3000 abre
-directo en el dashboard, sin login. También se puede entrar con `admin` / `admin`
-en http://localhost:3000/login.
+![Listado de órdenes de trabajo con cliente, servicio, zona y costo de instalación](screenshots/ordenes.png)
 
-| Servicio | URL | Notas |
-|----------|-----|-------|
-| Frontend (UI) | http://localhost:3000 | lo que abre el navegador |
-| Frontend (estado Reflex) | http://localhost:8000 | websocket, solo en desarrollo |
-| Backend (API) | http://localhost:3001/api | |
-| PostgreSQL | `localhost:5433` | configurable con `POSTGRES_HOST_PORT` |
+**Pagos**
 
-Credenciales, comandos frecuentes, ejemplos con `curl` y qué hacer si no se puede
-entrar: [`inicio.md`](inicio.md).
+![Listado de pagos que indica si cada uno corresponde a un cliente registrado](screenshots/pagos.png)
 
----
+**Transferencias**
 
-## Arquitectura
+![Listado de transferencias con su banco, monto y un botón para asignar cliente a la que no tiene](screenshots/transferencias.png)
 
-El state de Reflex corre **server-side**: las llamadas HTTP al backend salen del
-contenedor `frontend`, no del navegador. Por eso no aparecen en la pestaña
-Network, y por eso el frontend usa `API_BASE_URL=http://backend:3001/api`.
+## Qué permite hacer
 
-```
-navegador ──> frontend:3000  (UI)
-          └─> frontend:8000  (websocket de estado)
-                    │
-                    └─> backend:3001/api ──> db:5432
-```
+- **Ver el estado del negocio de un vistazo.** El inicio muestra clientes activos y con deuda, órdenes
+  por estado, planes contratados y pagos recibidos.
+- **Tener la historia de cada cliente en una ficha.** Datos de contacto, direcciones, servicios, deuda y
+  órdenes, juntos.
+- **Coordinar las visitas.** Cada orden de trabajo tiene técnico, fecha, estado y notas, y se imprime en
+  PDF para llevarla a terreno.
+- **Saber de quién es cada pago.** Los pagos y las transferencias se cargan por lotes, se asocian al
+  cliente por su RUT y los que no calzan quedan a la vista. Cargar dos veces lo mismo no duplica.
+- **Encontrar rápido lo que se busca.** Hay filtros por fecha, estado, zona, plan y más. El resultado se
+  puede exportar para abrirlo en Excel.
+- **Controlar quién hace qué.** Cada persona entra con su cuenta y ve solo lo que corresponde a su
+  trabajo.
 
-## Módulos
+## Qué puede hacer cada rol
 
-| Módulo | Qué permite hoy |
-|--------|-----------------|
-| Dashboard | 37 métricas por período |
-| Clientes | alta, edición, baja, filtros, suma de deuda y CSV |
-| Direcciones | alta, edición y baja, desde la ficha del cliente |
-| Servicios | alta, edición, baja y filtros; el monto total del cliente se deriva de acá |
-| Órdenes de trabajo | alta, edición, notas, CSV y PDF |
-| Pagos | consulta, filtros, suma y CSV; se cargan por ingesta |
-| Transferencias | consulta, filtros, asignar cliente y voucher simulado; se cargan por ingesta |
+| | Administrador | Finanzas | Vendedor | Técnico |
+|---|:---:|:---:|:---:|:---:|
+| Ver el resumen del negocio | Sí | Sí | Sí | No |
+| Ver clientes, direcciones y servicios | Sí | Sí | Sí | Sí |
+| Crear y editar clientes, servicios y órdenes | Sí | No | Sí | No |
+| Ver órdenes de trabajo | Todas | Todas | Todas | Solo las suyas |
+| Actualizar el avance de una orden | Sí | No | Sí | Solo las suyas |
+| Ver pagos y transferencias | Sí | Sí | Sí | No |
+| Cargar pagos y asignarlos a clientes | Sí | Sí | No | No |
+| Exportar a Excel (CSV) | Sí | Sí | No | No |
+| Eliminar registros y administrar cuentas | Sí | No | No | No |
 
-La lista de endpoints está en [`Nexo-backend/README.md`](Nexo-backend/README.md).
+## Tecnologías
 
-> Una orden guarda los datos del cliente **como copia** y el vínculo con la ficha
-> se resuelve por RUT al guardar. Si el RUT no corresponde a nadie, la orden se
-> guarda igual y queda sin vincular: es una venta a alguien que todavía no está
-> dado de alta.
+| Tecnología | Para qué se usa |
+|---|---|
+| **Reflex** (Python) | Construir las pantallas que ve la persona |
+| **NestJS** (TypeScript) | La parte que no se ve: aplica las reglas, los permisos y entrega los datos |
+| **PostgreSQL** | Guardar la información |
+| **Prisma** | Comunicar el sistema con la base de datos y registrar sus cambios de estructura |
+| **Docker** | Levantar todo con un comando, igual en cualquier computador |
+| **Jest** | Comprobar automáticamente que las reglas se cumplan |
 
-## Estado y limitaciones
+## Desafíos técnicos resueltos
 
-Los módulos de la tabla funcionan de punta a punta. Lo que falta:
+*Para lectores con perfil informático.*
 
-- **Métricas** (`/metrics`, `/tickets`) es una pantalla de relleno.
-- **Los vouchers son simulados.** No hay integración de facturación; el folio
-  sale con prefijo `SIM-` para que no se confunda con uno real.
-- **Eliminar una orden no funciona:** el botón existe en la ficha del cliente,
-  pero la API no tiene esa ruta.
-- **Pocos datos de ejemplo:** el seed crea 6 clientes, 18 pagos y 14
-  transferencias, pero ningún servicio ni orden.
-- **No está listo para exponerse a internet.** El login no limita intentos y con
-  `AUTH_MODE=demo` cualquiera entra sin login, también con `NODE_ENV=production`.
-- El frontend no tiene tests y el repo no tiene CI.
+- **Reemplazar una API sin reescribir la interfaz.** El frontend se había hecho para Django REST
+  Framework. El backend en NestJS respeta ese contrato (paginación, errores por campo y JWT) desde una
+  sola capa común.
+- **Filtros como datos.** Más de noventa parámetros se describen en un mapa por entidad que un único motor
+  traduce a Prisma. El listado y "seleccionar todos" usan el mismo mapa, así que nunca difieren.
+- **Dashboard en una solicitud.** Sus 37 métricas pasaron de unas 37 llamadas a una, con una consulta
+  agregada por tabla.
+- **Importación que se puede repetir.** Los pagos y las transferencias se identifican por una clave
+  natural: reimportar actualiza, un error en una fila cancela el lote, y el cliente asignado a mano se
+  conserva.
+- **Sesiones revocables con JWT.** El token de renovación rota en cada uso, y la sesión y el rol se leen
+  de la base en cada solicitud: cerrar sesión o cambiar un rol rige al instante.
+- **Permisos que no se olvidan.** Una ruta sin rol declarado se rechaza, y un test compara todas las
+  rutas con una tabla escrita a mano.
+- **Fechas y horas estables.** La hora de una visita no cambia según la zona horaria del servidor; los
+  tests corren en una zona distinta de UTC para comprobarlo.
+
+El backend tiene 706 tests automáticos.
+
+Los [diagramas](diagrams/README.md) muestran la arquitectura, el modelo de datos, la sesión y los roles,
+el ciclo de una orden y la importación.
+
+## Estado actual y limitaciones
+
+Los módulos de clientes, direcciones, servicios, órdenes, pagos, transferencias y usuarios funcionan de
+punta a punta. Lo que falta o conviene saber:
+
+- **No está listo para publicarse en internet.** El inicio de sesión no limita los intentos, y el modo de
+  demostración deja entrar sin usuario.
+- **No emite documentos tributarios.** Los comprobantes son simulados y llevan el prefijo `SIM-`.
+- **Los pagos se cargan por la API.** Todavía no hay una pantalla para subir el archivo.
+- **La sección Métricas está vacía.** Es una pantalla de relleno.
+- **La interfaz no tiene tests automáticos** y el repositorio no tiene integración continua.
+- **Los datos de ejemplo son pocos** y no incluyen servicios ni órdenes. Las capturas usan otros datos,
+  también ficticios.
+
+Lo siguiente es una demostración donde se elige un rol para entrar, y después su publicación.
+
+## Cómo probarlo
+
+Necesitas Docker. Las [instrucciones](instructions.md) explican cada paso, con el resultado esperado.

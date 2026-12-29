@@ -17,7 +17,7 @@ class BaseTableState(PaginatedState):
     def get_endpoint(self) -> str:
         raise NotImplementedError
 
-    async def get_filters(self) -> Dict[str, Any]:
+    async def _get_filters(self) -> Dict[str, Any]:
         return {}
 
     def transform_item(self, item: Dict[str, Any]) -> Any:
@@ -52,7 +52,7 @@ class BaseTableState(PaginatedState):
 
         import json
 
-        filter_params = await self.get_filters()
+        filter_params = await self._get_filters()
         cache_key = f"{endpoint}_{self.page + 1}_{json.dumps(filter_params, sort_keys=True)}"
 
         if cache_key in self._cache_data:
@@ -70,6 +70,8 @@ class BaseTableState(PaginatedState):
 
         try:
             response = await self.fetch_with_auth(url=url, method="GET", params=params)
+            if response is not None and response.status_code == 401:
+                return self.logout()
             if not response or response.status_code != 200:
                 return
 
@@ -95,6 +97,10 @@ class BaseTableState(PaginatedState):
             pass
 
     async def _perform_load(self):
+        """
+        Con un 401 devuelve la redirección a /login. **Quien llame tiene que
+        devolverla a su vez**: Reflex solo ejecuta lo que retorna el evento.
+        """
         try:
             endpoint = self.get_endpoint()
         except NotImplementedError:
@@ -112,7 +118,7 @@ class BaseTableState(PaginatedState):
         }
 
         try:
-            filter_params = await self.get_filters()
+            filter_params = await self._get_filters()
             params.update(filter_params)
 
             ttl = self.get_cache_ttl()
@@ -179,7 +185,7 @@ class BaseTableState(PaginatedState):
 
             self.set_items(mapped_items)
             if ttl > 0:
-                await self._prefetch_next()
+                return await self._prefetch_next()
 
         except Exception as e:
             import traceback
@@ -190,7 +196,7 @@ class BaseTableState(PaginatedState):
             self.loading = False
 
     async def load_page(self):
-        await self._perform_load()
+        return await self._perform_load()
 
     def _handle_error(self):
         self.clear_items()
@@ -199,20 +205,20 @@ class BaseTableState(PaginatedState):
 
     async def reset_and_reload(self):
         self.page = 1
-        await self._perform_load() 
+        return await self._perform_load() 
 
     async def go_to_page(self, page: int):
         if page == self.page:
             return
         self.page = page
-        await self._perform_load() 
+        return await self._perform_load() 
 
     async def next_page(self):
         if self._has_more:
             self.page += 1
-            await self._perform_load() 
+            return await self._perform_load() 
 
     async def prev_page(self):
         if self.page > 1:
             self.page -= 1
-            await self._perform_load()
+            return await self._perform_load()

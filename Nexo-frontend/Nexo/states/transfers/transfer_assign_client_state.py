@@ -3,6 +3,7 @@ import reflex as rx
 from ...states.api.api_state import APIState
 from ...states.cache.cache_signal_state import CacheSignalState
 from ...config.settings import API_BASE_URL
+from ...utils.nombres import nombre_completo
 from .transfer_table_state import TransferTableState
 
 
@@ -50,6 +51,8 @@ class TransferAssignClientState(APIState):
                     "format": "json"}
         )
         self.loading_search = False
+        if response is not None and response.status_code == 401:
+            return self.logout()
         if response is None or response.status_code != 200:
             self.error_msg = "Error al buscar. Intenta nuevamente."
             return
@@ -58,12 +61,10 @@ class TransferAssignClientState(APIState):
         if not results:
             self.error_msg = "No se encontraron clientes."
             return
-        # Build nombre_completo from raw API fields (same logic as
-        # ClientTableState.transform_item)
         self.search_results = [
             [
                 str(r["id"]),
-                f'{r.get("nombre1", "")} {r.get("apellido1", "")} {r.get("apellido2", "")}'.strip(),
+                nombre_completo(r),
                 r.get("rut", ""),
             ]
             for r in results
@@ -82,6 +83,9 @@ class TransferAssignClientState(APIState):
             json_data={"cliente": self.selected_client_id},
         )
         self.saving = False
+        if response is not None and response.status_code == 401:
+            yield self.logout()
+            return
         if response is None or response.status_code != 200:
             self.error_msg = "Error al asignar el cliente. Intenta nuevamente."
             return

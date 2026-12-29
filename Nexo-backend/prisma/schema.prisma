@@ -1,8 +1,8 @@
 // ============================================================================
 // Nexo ERP — esquema de base de datos
 // ----------------------------------------------------------------------------
-// Traducido desde `Nexo-backend/DATABASE_SCHEMA.md` (borrador inferido de los
-// DTOs del frontend) con los ajustes acordados en `ROADMAP.md` §2 y §5/Fase 1.
+// Traducido desde `docs/historial/esquema-propuesto.md` (borrador inferido de los
+// DTOs del frontend) con los ajustes acordados en `docs/historial/roadmap-anterior.md` §2 y §5/Fase 1.
 //
 // Convenciones (ROADMAP §2/D2):
 //   - Los NOMBRES DE CAMPO son los que consume el frontend, en snake_case.
@@ -13,7 +13,7 @@
 //   - Montos en `Int` — CLP no tiene centavos (D5).
 //   - PK `Int` autoincremental (ver "Desvíos" más abajo).
 //
-// Desvíos respecto de DATABASE_SCHEMA.md, todos justificados por el contrato
+// Desvíos respecto de docs/historial/esquema-propuesto.md, todos justificados por el contrato
 // que el frontend ya implementa:
 //
 //   1. PK `Int` (SERIAL) en vez de `BigInt` (BIGSERIAL). Prisma mapea BigInt a
@@ -367,7 +367,7 @@ model OrdenTrabajo {
   kobo_submission_time DateTime? @db.Timestamptz(6)
 
   // Snapshot del cliente al momento de la orden. Supuesto abierto: ¿se congela
-  // o se resuelve por join? Se decide en la Fase 7 (DATABASE_SCHEMA §10).
+  // o se resuelve por join? Se decide en la Fase 7 (docs/historial/esquema-propuesto.md §10).
   rut       String  @db.VarChar(20)
   nombre1   String  @db.VarChar(80)
   apellido1 String  @db.VarChar(80)
@@ -428,7 +428,7 @@ model OrdenTrabajo {
   fecha_pago      DateTime? @db.Date
 
   // Gestión / agenda.
-  // `fecha_ingreso` no estaba en DATABASE_SCHEMA.md pero el dashboard filtra
+  // `fecha_ingreso` no estaba en docs/historial/esquema-propuesto.md pero el dashboard filtra
   // por ella (`states/index/index_order_state.py`).
   fecha_ingreso    DateTime  @default(now()) @db.Date
   fecha_programado DateTime? @db.Timestamptz(6)

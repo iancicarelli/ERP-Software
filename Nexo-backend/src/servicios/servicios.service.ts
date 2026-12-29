@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 
 import {
+  cabeEnInt4,
   FilterEngine,
   nombreDelConstraint,
   PaginationParams,
@@ -69,6 +70,7 @@ export class ServiciosService {
 
   /** POST → 201. Devuelve el objeto completo; el frontend lo reasigna al DTO. */
   async crear(dto: ServicioWriteDto): Promise<Record<string, unknown>> {
+    await this.validarDireccion(dto);
     const monto = await this.resolverMonto(dto);
 
     try {
@@ -107,6 +109,7 @@ export class ServiciosService {
 
     if (!anterior) throw new NotFoundException('No encontrado.');
 
+    await this.validarDireccion(dto);
     const monto = await this.resolverMonto(dto);
 
     try {
@@ -198,7 +201,36 @@ export class ServiciosService {
     // mensajes distintos según el orden en que se ejecuten.
     if (!elemento || elemento.monto_base <= 0) return montoManual;
 
-    return elemento.monto_base * (dto.cantidad ?? 1);
+    const monto = elemento.monto_base * (dto.cantidad ?? 1);
+    if (!cabeEnInt4(monto)) {
+      throw new BadRequestException({
+        cantidad: ['La cantidad es demasiado grande para el precio del elemento.'],
+      });
+    }
+    return monto;
+  }
+
+  /**
+   * La FK solo garantiza que la dirección exista, no que sea de este cliente.
+   *
+   * Si la dirección o el cliente no existen no se rechaza acá, por lo mismo que
+   * en `resolverMonto()`: el mensaje de esos casos lo pone la FK.
+   */
+  private async validarDireccion(dto: ServicioWriteDto): Promise<void> {
+    if (!dto.direccion) return;
+
+    const direccion = await this.prisma.direccion.findUnique({
+      where: { id: dto.direccion },
+      select: { cliente_id: true },
+    });
+    if (!direccion || direccion.cliente_id === dto.cliente) return;
+
+    const existeElCliente = await this.prisma.cliente.count({ where: { id: dto.cliente } });
+    if (existeElCliente === 0) return;
+
+    throw new BadRequestException({
+      direccion: ['La dirección no pertenece al cliente del servicio.'],
+    });
   }
 }
 

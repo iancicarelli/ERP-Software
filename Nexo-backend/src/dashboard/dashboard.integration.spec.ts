@@ -209,6 +209,16 @@ describe('/api/dashboard/stats/ sobre HTTP', () => {
       }
     });
 
+    it('los totales por plan cuentan solo servicios activos', async () => {
+      await pedir();
+
+      const { sql } = consultas[2];
+      const porPlan = sql.match(/count\(\*\) FILTER \(WHERE [^)]*elemento = [^)]*\)/g);
+
+      expect(porPlan).toHaveLength(8);
+      for (const contador of porPlan ?? []) expect(contador).toContain('s.activo AND');
+    });
+
     // `count(*)` devuelve bigint y `JSON.stringify` no serializa BigInt.
     it('castea los contadores a int', async () => {
       await pedir();

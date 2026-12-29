@@ -4,6 +4,7 @@ from ...dtos.clients.client_table_dto import ClientDTO
 from ..table.filterable_table_state import FilterableTableState, helper_compute_filters
 from ...config.client_filter_config import CLIENT_FILTER_CONFIG
 from ...config.settings import API_BASE_URL
+from ...utils.nombres import nombre_completo
 from .client_actions_state import ClientActionsState
 
 
@@ -32,31 +33,31 @@ class ClientTableState(FilterableTableState):
 
     async def handle_key_down(self, key: str):
         if key == "Enter":
-            await self.trigger_search()
+            return await self.trigger_search()
 
     async def clear_all_filters(self):
         self.active_filter_keys = []
         self.filter_values = {}
         self.filters_cache = {}
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def load_page(self):
-        await self._perform_load()
+        return await self._perform_load()
 
     async def reset_and_reload(self):
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def trigger_search(self, *args):
         self.filters_cache = self.filter_values
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def remove_filter(self, field: str):
         if field in self.active_filter_keys:
             self.active_filter_keys.remove(field)
-        await self.set_filter_value(field, None, reload_table=True)
+        return await self.set_filter_value(field, None, reload_table=True)
 
     async def set_filter_value(self, field: str, value: Any, reload_table: bool = True):
         normalized = self._normalize_value(field, value)
@@ -72,7 +73,7 @@ class ClientTableState(FilterableTableState):
         if should_reload:
             self.filters_cache = new_values
             self.page = 1
-            await self._perform_load()
+            return await self._perform_load()
 
     @rx.var
     def client_filters_list(self) -> List[Dict[str, Any]]:
@@ -86,22 +87,12 @@ class ClientTableState(FilterableTableState):
         self.filters_cache = new_filters
         self.filter_values = new_filters
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
-    async def get_filters(self) -> dict:
-        params = {}
-        for key, value in self.filters_cache.items():
-            if value in (None, "", [], "None"):
-                continue
-            if value is True or value == "Si":
-                params[key] = True
-            elif value is False or value == "No":
-                params[key] = False
-            elif key in ["causa_baja", "causa_de_baja"]:
-                params["causa_de_baja"] = value
-            else:
-                params[key] = value
-        return params
+    def _a_param(self, key: str, value: Any) -> tuple[str, Any]:
+        if key == "causa_baja":
+            key = "causa_de_baja"
+        return super()._a_param(key, value)
 
     def set_items(self, items: list[ClientDTO]):
         self.clientes = items
@@ -130,10 +121,13 @@ class ClientTableState(FilterableTableState):
         """
         yield ClientActionsState.set_loading_all_ids(True)
         try:
-            params = await self.get_filters()
+            params = await self._get_filters()
             params["format"] = "json"
             url = f"{API_BASE_URL}/clientes/all-ids/"
             response = await self.fetch_with_auth(url=url, method="GET", params=params)
+            if response is not None and response.status_code == 401:
+                yield self.logout()
+                return
             if response is None or response.status_code != 200:
                 return
             data = response.json()
@@ -146,7 +140,7 @@ class ClientTableState(FilterableTableState):
         data = {
             "id": item.get("id"),
             "rut": item.get("rut", ""),
-            "nombre_completo": f'{item.get("nombre1", "")} {item.get("apellido1", "")} {item.get("apellido2", "")}'.strip(),
+            "nombre_completo": nombre_completo(item),
             "estado": self._resolver_estado(item),
             "email": item.get("email") or "",
             "telefono": item.get("tel") or "",
@@ -177,14 +171,14 @@ class ClientTableState(FilterableTableState):
     async def next_page(self):
         if self._has_more:
             self.page += 1
-            await self._perform_load()
+            return await self._perform_load()
 
     async def prev_page(self):
         if self.page > 1:
             self.page -= 1
-            await self._perform_load()
+            return await self._perform_load()
 
     async def go_to_page(self, page: int):
         if page == self.page: return
         self.page = page
-        await self._perform_load()
+        return await self._perform_load()

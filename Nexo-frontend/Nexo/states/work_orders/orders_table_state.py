@@ -5,6 +5,7 @@ from ..table.filterable_table_state import FilterableTableState, helper_compute_
 from ...config.order.order_filter_config import ORDER_FILTER_CONFIG
 from ...config.settings import API_BASE_URL
 from .order_actions_state import OrderActionsState
+from .order_delete import eliminar_orden
 
 
 class OrderTableState(FilterableTableState):
@@ -14,6 +15,7 @@ class OrderTableState(FilterableTableState):
     ordenes: list[OrderDTO] = []
     hidden_columns: list[str] = []
     page_size: int = 10
+    pending_delete_id: int = 0
 
     def get_endpoint(self) -> str:
         return "/ordenes/"
@@ -31,27 +33,27 @@ class OrderTableState(FilterableTableState):
 
     async def handle_key_down(self, key: str):
         if key == "Enter":
-            await self.trigger_search()
+            return await self.trigger_search()
 
     async def clear_all_filters(self):
         self.active_filter_keys = []
         self.filter_values = {}
         self.filters_cache = {}
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def load_page(self):
-        await self._perform_load()
+        return await self._perform_load()
 
     async def trigger_search(self, *args):
         self.filters_cache = self.filter_values
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def remove_filter(self, field: str):
         if field in self.active_filter_keys:
             self.active_filter_keys.remove(field)
-        await self.set_filter_value(field, None, reload_table=True)
+        return await self.set_filter_value(field, None, reload_table=True)
 
     async def set_filter_value(self, field: str, value: Any, reload_table: bool = True):
         normalized = self._normalize_value(field, value)
@@ -67,7 +69,7 @@ class OrderTableState(FilterableTableState):
         if should_reload:
             self.filters_cache = new_values
             self.page = 1
-            await self._perform_load()
+            return await self._perform_load()
 
     @rx.var
     def order_filters_list(self) -> List[Dict[str, Any]]:
@@ -104,10 +106,13 @@ class OrderTableState(FilterableTableState):
         """
         yield OrderActionsState.set_loading_all_ids(True)
         try:
-            params = await self.get_filters()
+            params = await self._get_filters()
             params["format"] = "json"
             url = f"{API_BASE_URL}/ordenes/all-ids/"
             response = await self.fetch_with_auth(url=url, method="GET", params=params)
+            if response is not None and response.status_code == 401:
+                yield self.logout()
+                return
             if response is None or response.status_code != 200:
                 return
             data = response.json()
@@ -115,6 +120,20 @@ class OrderTableState(FilterableTableState):
             yield OrderActionsState.select_all_matching(ids)
         finally:
             yield OrderActionsState.set_loading_all_ids(False)
+
+    # =========================================================
+    # ELIMINAR (solo admin)
+    # =========================================================
+
+    def request_delete(self, order_id: int):
+        self.pending_delete_id = order_id
+
+    async def confirm_delete(self, order_id: int):
+        self.pending_delete_id = 0
+        # Si estaba seleccionada, no debe viajar en la próxima acción masiva.
+        yield OrderActionsState.toggle_selection(order_id, False)
+        async for evento in eliminar_orden(self, order_id):
+            yield evento
 
     def toggle_column(self, column_name: str):
         if column_name in self.hidden_columns:
@@ -125,21 +144,21 @@ class OrderTableState(FilterableTableState):
     async def next_page(self):
         if self._has_more:
             self.page += 1
-            await self._perform_load()
+            return await self._perform_load()
 
     async def prev_page(self):
         if self.page > 1:
             self.page -= 1
-            await self._perform_load()
+            return await self._perform_load()
 
     async def go_to_page(self, page: int):
         if page == self.page: return
         self.page = page
-        await self._perform_load()
+        return await self._perform_load()
 
     async def reset_and_reload(self):
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     def transform_item(self, item: dict) -> OrderDTO:
         for fecha_field in ["fecha_programado", "fecha_instalado", "fecha_contrato"]:

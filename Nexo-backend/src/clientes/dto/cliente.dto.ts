@@ -1,12 +1,20 @@
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
-  IsDateString,
-  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
 } from 'class-validator';
+
+import { IsEntero, IsFechaReal, normalizarRut } from '../../common';
+
+/** Antes de validar: así un campo con solo espacios cuenta como vacío. */
+const SinEspaciosAlBorde = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  );
 
 /**
  * ============================================================================
@@ -30,6 +38,10 @@ import {
  * ============================================================================
  */
 export class ClienteWriteDto {
+  /** Se normaliza antes de validar, así el largo se mide sobre lo que se guarda. */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? normalizarRut(value) : value,
+  )
   @IsString({ message: 'Este campo debe ser un texto.' })
   @IsNotEmpty({ message: 'Este campo es obligatorio.' })
   @MaxLength(20, { message: 'Máximo 20 caracteres.' })
@@ -39,6 +51,7 @@ export class ClienteWriteDto {
   @IsBoolean({ message: 'Este campo debe ser verdadero o falso.' })
   rut_validado?: boolean;
 
+  @SinEspaciosAlBorde()
   @IsString({ message: 'Este campo debe ser un texto.' })
   @IsNotEmpty({ message: 'Este campo es obligatorio.' })
   @MaxLength(80, { message: 'Máximo 80 caracteres.' })
@@ -54,6 +67,7 @@ export class ClienteWriteDto {
   @MaxLength(80, { message: 'Máximo 80 caracteres.' })
   nombre3?: string;
 
+  @SinEspaciosAlBorde()
   @IsString({ message: 'Este campo debe ser un texto.' })
   @IsNotEmpty({ message: 'Este campo es obligatorio.' })
   @MaxLength(80, { message: 'Máximo 80 caracteres.' })
@@ -103,13 +117,14 @@ export class ClienteWriteDto {
   // `@IsOptional()` también deja pasar el `null` explícito que manda el
   // frontend cuando el campo de fecha está vacío.
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha con formato AAAA-MM-DD.' })
+  @IsFechaReal('Debe ser una fecha que exista, con formato AAAA-MM-DD.')
   moroso_desde?: string | null;
 
   // Enteros por D5: el peso chileno no tiene centavos. El frontend los declara
   // `float` en su DTO y manda `0.0`, que en JSON es el entero 0.
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
+  @Min(0, { message: 'La deuda no puede ser negativa.' })
   deuda?: number;
 
   // `monto_total` NO va acá a propósito (D6): es derivado de la suma de los
@@ -134,21 +149,21 @@ export class ClienteWriteDto {
 
   // ── Equipos ──────────────────────────────────────────────────────────────
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   cpes_todos?: number;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   cpes_inactivos?: number;
 
   // ── Baja ─────────────────────────────────────────────────────────────────
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha con formato AAAA-MM-DD.' })
+  @IsFechaReal('Debe ser una fecha que exista, con formato AAAA-MM-DD.')
   fecha_de_baja?: string | null;
 
   /** ID de `causas_baja`. El frontend lo resuelve desde la etiqueta del select. */
   @IsOptional()
-  @IsInt({ message: 'Debe ser el ID de una causa de baja.' })
+  @IsEntero({ message: 'Debe ser el ID de una causa de baja.' })
   causa_de_baja?: number | null;
 
   // ── Marcas varias ────────────────────────────────────────────────────────

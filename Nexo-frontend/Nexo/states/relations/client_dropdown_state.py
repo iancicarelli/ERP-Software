@@ -2,7 +2,6 @@ import asyncio
 import time
 from typing import ClassVar
 import reflex as rx
-from ...config.settings import API_BASE_URL
 from ...states.api.api_state import APIState
 
 
@@ -30,50 +29,15 @@ class ClientDropdownState(APIState):
                 return int(item[0])
         return 0
 
-    async def _load_paginated(self, endpoint: str, page_size: int = 500) -> list[dict]:
-        all_items: list[dict] = []
-        page = 1
-        has_more = True
-
-        while has_more:
-            response = await self.fetch_with_auth(
-                url=f"{API_BASE_URL}{endpoint}",
-                method="GET",
-                params={"page": page, "page_size": page_size},
-            )
-
-            if response and response.status_code == 200:
-                data = response.json()
-
-                if isinstance(data, dict):
-                    items = data.get("results") or data.get("data") or []
-                    next_page = data.get("next")
-                    has_more = next_page is not None
-                elif isinstance(data, list):
-                    items = data
-                    has_more = False
-                else:
-                    items = []
-                    has_more = False
-
-                all_items.extend(items)
-                page += 1
-            else:
-                print(
-                    f"Error API {endpoint} (pagina {page}): "
-                    f"{response.status_code if response else 'Sin respuesta'}"
-                )
-                has_more = False
-
-        return all_items
-
     async def load_causas_baja(self):
         now = time.time()
         if now - self._dropdown_cache_ts.get("causas_baja", 0) < self._DROPDOWN_TTL:
             return
         self.loading_causas_baja = True
         try:
-            all_items = await self._load_paginated("/causadebajas/")
+            all_items, salida = await self._traer_todo("/causadebajas/")
+            if all_items is None:
+                return salida
             opciones = []
             for item in all_items:
                 if isinstance(item, dict):
@@ -93,7 +57,9 @@ class ClientDropdownState(APIState):
             return
         self.loading_sectores = True
         try:
-            all_items = await self._load_paginated("/sectores/")
+            all_items, salida = await self._traer_todo("/sectores/")
+            if all_items is None:
+                return salida
             self._sectores_raw = [item for item in all_items if isinstance(item, dict)]
             opciones = []
             for item in self._sectores_raw:
@@ -115,7 +81,9 @@ class ClientDropdownState(APIState):
             return
         self.loading_zonas = True
         try:
-            all_items = await self._load_paginated("/zonas/")
+            all_items, salida = await self._traer_todo("/zonas/")
+            if all_items is None:
+                return salida
             opciones = []
             for item in all_items:
                 if isinstance(item, dict):
@@ -130,11 +98,12 @@ class ClientDropdownState(APIState):
             self.loading_zonas = False
 
     async def load_all_client_dropdowns(self):
-        await asyncio.gather(
+        salidas = await asyncio.gather(
             self.load_causas_baja(),
             self.load_sectores(),
             self.load_zonas(),
         )
+        return next((s for s in salidas if s is not None), None)
 
     def filter_sectores_by_zona_id(self, zona_id: int):
         if not zona_id:

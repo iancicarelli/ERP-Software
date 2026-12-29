@@ -175,11 +175,15 @@ export class DashboardService {
     `;
   }
 
-  /** Sin períodos: los servicios se cuentan por estado y por plan, no por fecha. */
+  /**
+   * Sin períodos: los servicios no se cuentan por fecha. Los totales por plan
+   * son de servicios ACTIVOS, igual que `activos`: uno dado de baja ya no se
+   * presta.
+   */
   private contarServicios() {
     const porPlan = Object.entries(PLANES_DEL_PANEL).map(
       ([alias, elemento]) =>
-        Prisma.sql`(count(*) FILTER (WHERE e.elemento = ${elemento}))::int AS ${Prisma.raw(alias)}`,
+        Prisma.sql`(count(*) FILTER (WHERE s.activo AND e.elemento = ${elemento}))::int AS ${Prisma.raw(alias)}`,
     );
 
     return this.prisma.$queryRaw`

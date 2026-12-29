@@ -83,7 +83,7 @@ export const TRANSFERENCIA_FILTERS: FilterMap = {
    * `cliente.rut` dejaría fuera justo las transferencias sin conciliar, que son
    * las que el usuario está buscando cuando escribe un RUT en esa pantalla.
    */
-  cliente_rut: { type: 'icontains', field: 'rut_transferencia' },
+  cliente_rut: { type: 'rut', field: 'rut_transferencia' },
 
   id: { type: 'exact', field: 'id', cast: 'int' },
 };

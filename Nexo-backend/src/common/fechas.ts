@@ -1,3 +1,5 @@
+import { ValidateBy } from 'class-validator';
+
 /**
  * ============================================================================
  * Formateo de fechas para las respuestas de la API
@@ -12,6 +14,45 @@
  * tiene es mentir sobre el dato.
  * ============================================================================
  */
+
+const FECHA =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)?)?$/;
+
+/**
+ * `AAAA-MM-DD`, con hora y zona opcionales, y que **exista**: `new Date()`
+ * convierte el 31 de febrero en 3 de marzo sin avisar, y `@IsDateString()` lo
+ * deja pasar.
+ */
+export function esFechaReal(valor: unknown): valor is string {
+  const partes = typeof valor === 'string' ? FECHA.exec(valor) : null;
+  if (!partes) return false;
+
+  const [anio, mes, dia] = partes.slice(1, 4).map(Number);
+  const diasDelMes = new Date(Date.UTC(2000 + (anio % 400), mes, 0)).getUTCDate();
+  return anio >= 1 && mes >= 1 && mes <= 12 && dia >= 1 && dia <= diasDelMes;
+}
+
+/** Valida con `esFechaReal()`. Reemplaza a `@IsDateString()`. */
+export function IsFechaReal(message: string): PropertyDecorator {
+  return ValidateBy(
+    { name: 'isFechaReal', validator: { validate: esFechaReal } },
+    { message },
+  );
+}
+
+/**
+ * Fecha del payload → `Date`. Sin zona explícita se lee como **UTC**, que es
+ * como la devuelve `fechaHora()`. `new Date("2026-08-11T14:30")` usaría la zona
+ * del servidor y correría la hora en cada guardado.
+ */
+export function aFecha(valor: string | null | undefined): Date | null | undefined {
+  if (valor === undefined) return undefined;
+  if (valor === null || valor === '') return null;
+
+  const conZona = FECHA.exec(valor)?.[5] !== undefined;
+  const soloDia = valor.length === 10;
+  return new Date(conZona || soloDia ? valor : `${valor.replace(' ', 'T')}Z`);
+}
 
 /** `Date` → `"YYYY-MM-DD"`. Para columnas `@db.Date`. */
 export function soloFecha(fecha: Date | null): string | null {

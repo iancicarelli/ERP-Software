@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * RUT — normalización para búsquedas
+ * RUT — normalización y búsqueda
  * ----------------------------------------------------------------------------
  * Vivía en `ordenes.service.ts`, donde nació con D9 (resolver `cliente_id` por
  * RUT en cada escritura de orden). Se mudó acá cuando la ingesta de pagos y
@@ -9,6 +9,69 @@
  * en cómo está escrito.
  * ============================================================================
  */
+
+/** Parte un RUT en cuerpo y dígito verificador, o `null` si no tiene esa forma. */
+function partirRut(rut: string): { cuerpo: string; dv: string } | null {
+  const partes = /^0*(\d+)-?([\dK])$/.exec(rut.replace(/[.\s]/g, '').toUpperCase());
+  return partes && { cuerpo: partes[1], dv: partes[2] };
+}
+
+function conPuntos(cuerpo: string): string {
+  return cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+/**
+ * La única forma en que se guarda `clientes.rut`: `"16.204.579-K"`. Sin esto,
+ * "1234567-8" y "1.234.567-8" esquivan el índice único y crean dos fichas.
+ *
+ * No comprueba el dígito verificador, y lo que no tiene forma de RUT se guarda
+ * como vino (sin espacios en los bordes y en mayúscula).
+ */
+export function normalizarRut(rut: string): string {
+  const partes = partirRut(rut);
+  return partes ? `${conPuntos(partes.cuerpo)}-${partes.dv}` : rut.trim().toUpperCase();
+}
+
+/**
+ * Los textos que hay que buscar para que un RUT, o un pedazo de RUT, aparezca
+ * tanto si está guardado con puntos como sin ellos.
+ *
+ * De un pedazo no se sabe dónde caen los puntos ("1620" es parte de
+ * "16.204.579-2"), así que se prueban las tres posiciones posibles.
+ */
+export function fragmentosDeRut(valor: string): string[] {
+  const limpio = valor.replace(/[.\s]/g, '').toUpperCase();
+  const partes = /^(\d+)(-?)([\dK]?)$/.exec(limpio);
+  if (!partes) return [valor];
+  // "08.291.711-K" se guarda sin el cero.
+  if (/^0\d+-/.test(limpio)) {
+    return [...new Set([valor, ...fragmentosDeRut(normalizarRut(valor))])];
+  }
+
+  const fragmentos = new Set([valor, limpio]);
+  if (valor.includes('.')) return [...fragmentos];
+
+  const [, digitos, guion, dv] = partes;
+  if (guion || dv === 'K') {
+    fragmentos.add(`${digitos}-${dv}`);
+    fragmentos.add(`${conPuntos(digitos)}-${dv}`);
+    return [...fragmentos];
+  }
+
+  for (const cola of [0, 1, 2]) {
+    const corte = limpio.length - cola;
+    if (corte <= 0) continue;
+    const resto = limpio.slice(corte);
+    fragmentos.add(conPuntos(limpio.slice(0, corte)) + (resto && `.${resto}`));
+  }
+  // Completo y sin guion: el último dígito es el verificador.
+  if (limpio.length >= 8) {
+    const cuerpo = limpio.slice(0, -1);
+    fragmentos.add(`${cuerpo}-${limpio.slice(-1)}`);
+    fragmentos.add(`${conPuntos(cuerpo)}-${limpio.slice(-1)}`);
+  }
+  return [...fragmentos];
+}
 
 /**
  * Las formas en que el mismo RUT puede estar escrito en `clientes.rut`:
@@ -19,15 +82,14 @@
  * Un `replace()` en SQL sobre cada fila haría un seq scan de toda la tabla.
  */
 export function variantesDeRut(rut: string): string[] {
-  const limpio = rut.replace(/[.\s]/g, '').toUpperCase().trim();
-  if (limpio === '' || limpio === '-') return [];
+  const partes = partirRut(rut);
+  if (partes) {
+    const { cuerpo, dv } = partes;
+    return [`${cuerpo}-${dv}`, `${conPuntos(cuerpo)}-${dv}`];
+  }
 
-  const [cuerpo, dv] = limpio.split('-');
-  if (!dv || !/^\d+$/.test(cuerpo)) return [limpio];
-
-  const conPuntos = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-
-  return [limpio, `${conPuntos}-${dv}`];
+  const limpio = rut.replace(/[.\s]/g, '').toUpperCase();
+  return limpio === '' || limpio === '-' ? [] : [limpio];
 }
 
 /**

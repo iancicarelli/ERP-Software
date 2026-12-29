@@ -6,14 +6,13 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   Put,
   Query,
 } from '@nestjs/common';
 
 import { Roles, TODOS_LOS_ROLES } from '../auth';
-import { paginated, Pagination, PaginationParams, RawQuery } from '../common';
+import { IdPipe, paginated, Pagination, PaginationParams, RawQuery } from '../common';
 import { DireccionesService } from './direcciones.service';
 import { DireccionWriteDto } from './dto/direccion.dto';
 
@@ -40,7 +39,7 @@ export class DireccionesController {
   }
 
   @Get(':id')
-  obtener(@Param('id', ParseIntPipe) id: number) {
+  obtener(@Param('id', IdPipe) id: number) {
     return this.direcciones.obtener(id);
   }
 
@@ -52,14 +51,14 @@ export class DireccionesController {
 
   @Roles('admin', 'vendedor')
   @Put(':id')
-  actualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: DireccionWriteDto) {
+  actualizar(@Param('id', IdPipe) id: number, @Body() dto: DireccionWriteDto) {
     return this.direcciones.actualizar(id, dto);
   }
 
   @Roles('admin')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  eliminar(@Param('id', ParseIntPipe) id: number): Promise<void> {
+  eliminar(@Param('id', IdPipe) id: number): Promise<void> {
     return this.direcciones.eliminar(id);
   }
 }

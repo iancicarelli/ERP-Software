@@ -3,7 +3,6 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
-  IsInt,
   IsOptional,
   IsString,
   Matches,
@@ -12,6 +11,8 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+
+import { IsEntero } from '../../common';
 
 const ROL_INVALIDO = { message: 'Debe seleccionar un rol.' };
 
@@ -42,7 +43,7 @@ export class UsuarioCreateDto extends PasswordDto {
 
   /** Ficha de `tecnicos` que le corresponde. Obligatoria con rol `tecnico`. */
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar un técnico.' })
+  @IsEntero({ message: 'Debe seleccionar un técnico.' })
   @Min(1, { message: 'Debe seleccionar un técnico.' })
   tecnico?: number | null;
 }
@@ -66,7 +67,7 @@ export class UsuarioUpdateDto {
   is_active?: boolean;
 
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar un técnico.' })
+  @IsEntero({ message: 'Debe seleccionar un técnico.' })
   @Min(1, { message: 'Debe seleccionar un técnico.' })
   tecnico?: number | null;
 }

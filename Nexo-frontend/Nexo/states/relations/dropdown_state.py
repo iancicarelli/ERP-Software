@@ -1,7 +1,6 @@
 import time
 from typing import ClassVar
 import reflex as rx
-from ...config.settings import API_BASE_URL
 from ...states.api.api_state import APIState
 
 class DropdownState(APIState):
@@ -24,36 +23,9 @@ class DropdownState(APIState):
             return
         self.loading_elementos = True
         try:
-            all_items = []
-            page = 1
-            has_more = True
-            
-            while has_more:
-                response = await self.fetch_with_auth(
-                    url=f"{API_BASE_URL}/elementos/",
-                    method="GET",
-                    params={"page": page, "page_size": 500}
-                )
-                
-                if response and response.status_code == 200:
-                    data = response.json()
-                    
-                    if isinstance(data, dict):
-                        items = data.get("results") or data.get("data") or []
-                        next_page = data.get("next")
-                        has_more = next_page is not None
-                    elif isinstance(data, list):
-                        items = data
-                        has_more = False 
-                    else:
-                        items = []
-                        has_more = False
-                    
-                    all_items.extend(items)
-                    page += 1
-                else:
-                    print(f"Error API Elementos (página {page}): {response.status_code if response else 'Sin respuesta'}")
-                    has_more = False
+            all_items, salida = await self._traer_todo("/elementos/")
+            if all_items is None:
+                return salida
 
             opciones = []
             for item in all_items:
@@ -77,37 +49,12 @@ class DropdownState(APIState):
             return
 
         self.loading_direcciones = True
+        # Las del cliente anterior no sirven aunque esta carga falle.
+        self.direcciones_options = []
         try:
-            all_items = []
-            page = 1
-            has_more = True
-
-            while has_more:
-                response = await self.fetch_with_auth(
-                    url=f"{API_BASE_URL}/direcciones/",
-                    method="GET",
-                    params={"cliente_id": cliente_id, "page": page, "page_size": 500}
-                )
-                
-                if response and response.status_code == 200:
-                    data = response.json()
-                    
-                    if isinstance(data, dict):
-                        items = data.get("results") or data.get("data") or []
-                        next_page = data.get("next")
-                        has_more = next_page is not None
-                    elif isinstance(data, list):
-                        items = data
-                        has_more = False  
-                    else:
-                        items = []
-                        has_more = False
-                    
-                    all_items.extend(items)
-                    page += 1
-                else:
-                    print(f"Error API Direcciones (página {page}): {response.status_code if response else 'Sin respuesta'}")
-                    has_more = False
+            all_items, salida = await self._traer_todo("/direcciones/", {"cliente_id": cliente_id})
+            if all_items is None:
+                return salida
 
             opciones = []
             for item in all_items:
@@ -130,36 +77,9 @@ class DropdownState(APIState):
             return
         self.loading_sectores = True
         try:
-            all_items = []
-            page = 1
-            has_more = True
-
-            while has_more:
-                response = await self.fetch_with_auth(
-                    url=f"{API_BASE_URL}/sectores/",
-                    method="GET",
-                    params={"page": page, "page_size": 500}
-                )
-                
-                if response and response.status_code == 200:
-                    data = response.json()
-                    
-                    if isinstance(data, dict):
-                        items = data.get("results") or data.get("data") or []
-                        next_page = data.get("next")
-                        has_more = next_page is not None
-                    elif isinstance(data, list):
-                        items = data
-                        has_more = False
-                    else:
-                        items = []
-                        has_more = False
-                    
-                    all_items.extend(items)
-                    page += 1
-                else:
-                    print(f"Error API Sectores (página {page}): {response.status_code if response else 'Sin respuesta'}")
-                    has_more = False
+            all_items, salida = await self._traer_todo("/sectores/")
+            if all_items is None:
+                return salida
 
             opciones = []
             for item in all_items:

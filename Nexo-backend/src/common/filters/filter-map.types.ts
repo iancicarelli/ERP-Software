@@ -14,6 +14,7 @@
  *   |------------|-------------------------------------------|
  *   | exact      | `<key>`                                   |
  *   | icontains  | `<key>`                                   |
+ *   | rut        | `<key>`                                   |
  *   | boolean    | `<key>`                                   |
  *   | relation   | `<key>`                                   |
  *   | exclude    | `<key>`   (la clave ya incluye `_exclude`) |
@@ -48,7 +49,7 @@
  */
 
 /** Conversión aplicada al valor crudo (siempre string) antes de armar el where. */
-export type FilterCast = 'string' | 'int' | 'float' | 'boolean' | 'date';
+export type FilterCast = 'string' | 'int' | 'smallint' | 'float' | 'boolean' | 'date';
 
 /**
  * Constrainsts extra aplicadas dentro de un `some` de relación to-many,
@@ -70,6 +71,12 @@ export interface ExactFilterDef extends WithScope {
 /** `ILIKE %valor%`. Solo para columnas de texto. */
 export interface IcontainsFilterDef extends WithScope {
   type: 'icontains';
+  field: string;
+}
+
+/** Como `icontains`, pero encuentra el RUT con y sin puntos (`common/rut.ts`). */
+export interface RutFilterDef extends WithScope {
+  type: 'rut';
   field: string;
 }
 
@@ -153,6 +160,8 @@ export interface NotFilterDef extends WithScope {
 export interface SearchFilterDef extends WithScope {
   type: 'search';
   fields: string[];
+  /** Campos que guardan un RUT: se buscan con y sin puntos. */
+  rutFields?: string[];
 }
 
 /**
@@ -169,6 +178,7 @@ export interface ComputedFilterDef {
 export type FilterDef =
   | ExactFilterDef
   | IcontainsFilterDef
+  | RutFilterDef
   | BooleanFilterDef
   | DateRangeFilterDef
   | NumRangeFilterDef

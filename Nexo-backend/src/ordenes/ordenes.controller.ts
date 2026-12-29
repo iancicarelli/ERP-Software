@@ -1,11 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Put,
@@ -21,6 +21,7 @@ import {
   BulkActionDto,
   comoAdjunto,
   CSV_CONTENT_TYPE,
+  IdPipe,
   nombreConFecha,
   paginated,
   Pagination,
@@ -43,16 +44,17 @@ import { OrdenesService } from './ordenes.service';
  * | `/ordenes/bulk-action/` | POST | **200** | export CSV e impresión PDF (Fase 9) |
  * | `/ordenes/{id}/` | GET | 200 | `OrderDetailState.load_orden_by_id()` |
  * | `/ordenes/{id}/` | PUT | 200 | `OrderDetailState.save_entity()` |
+ * | `/ordenes/{id}/` | DELETE | **204** | `OrderTableState` y `ClientTableOrderState` (`confirm_delete`) |
  *
- * **Sin DELETE**, a diferencia de clientes y servicios: la UI de órdenes no
- * tiene botón de borrado. Una orden es el registro de un trabajo hecho o
- * planificado; se cierra (`abierto = false`), no se borra.
+ * El borrado es solo de admin y se lleva las notas de la orden. Una orden es el
+ * registro de un trabajo hecho o planificado: lo normal es cerrarla
+ * (`abierto = false`); borrar es para las cargadas por error.
  *
  * `bulk-action` despacha dos acciones, y las dos devuelven un archivo: el CSV
  * de la tabla y la ficha en PDF.
  *
  * ⚠️ `all-ids` va ANTES que `:id`: si no, Nest intentaría parsear "all-ids"
- * como un entero y el `ParseIntPipe` devolvería un 400.
+ * como un entero y el `IdPipe` devolvería un 400.
  * ============================================================================
  */
 @Roles(...TODOS_LOS_ROLES)
@@ -122,7 +124,7 @@ export class OrdenesController {
 
   @Get(':id')
   obtener(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', IdPipe) id: number,
     @CurrentUser() usuario?: AuthenticatedUser,
   ) {
     return this.ordenes.obtener(id, usuario);
@@ -138,7 +140,7 @@ export class OrdenesController {
   @Put(':id')
   // Devuelve el objeto completo: el frontend lo reasigna al DTO
   // (`self.orden = OrderDetailDTO(**data)`).
-  actualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: OrdenWriteDto) {
+  actualizar(@Param('id', IdPipe) id: number, @Body() dto: OrdenWriteDto) {
     return this.ordenes.actualizar(id, dto);
   }
 
@@ -146,11 +148,18 @@ export class OrdenesController {
   @Roles('admin', 'vendedor', 'tecnico')
   @Patch(':id')
   registrarAvance(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', IdPipe) id: number,
     @Body() dto: OrdenAvanceDto,
     @CurrentUser() usuario?: AuthenticatedUser,
   ) {
     return this.ordenes.registrarAvance(id, dto, usuario);
+  }
+
+  @Roles('admin')
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  eliminar(@Param('id', IdPipe) id: number): Promise<void> {
+    return this.ordenes.eliminar(id);
   }
 }
 

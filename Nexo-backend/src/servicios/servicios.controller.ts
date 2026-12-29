@@ -6,14 +6,13 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   Put,
   Query,
 } from '@nestjs/common';
 
 import { Roles, TODOS_LOS_ROLES } from '../auth';
-import { paginated, Pagination, PaginationParams, RawQuery } from '../common';
+import { IdPipe, paginated, Pagination, PaginationParams, RawQuery } from '../common';
 import { ServicioWriteDto } from './dto/servicio.dto';
 import { ServiciosService } from './servicios.service';
 
@@ -46,7 +45,7 @@ export class ServiciosController {
   }
 
   @Get(':id')
-  obtener(@Param('id', ParseIntPipe) id: number) {
+  obtener(@Param('id', IdPipe) id: number) {
     return this.servicios.obtener(id);
   }
 
@@ -61,14 +60,14 @@ export class ServiciosController {
   @Put(':id')
   // Devuelve el objeto completo: el frontend lo reasigna al DTO
   // (`self.servicio = ServiceDetailDTO(**response.json())`).
-  actualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: ServicioWriteDto) {
+  actualizar(@Param('id', IdPipe) id: number, @Body() dto: ServicioWriteDto) {
     return this.servicios.actualizar(id, dto);
   }
 
   @Roles('admin')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  eliminar(@Param('id', ParseIntPipe) id: number): Promise<void> {
+  eliminar(@Param('id', IdPipe) id: number): Promise<void> {
     return this.servicios.eliminar(id);
   }
 }

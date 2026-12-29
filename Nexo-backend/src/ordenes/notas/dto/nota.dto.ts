@@ -1,4 +1,6 @@
-import { IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
+import { IsNotEmpty, IsString, Min } from 'class-validator';
+
+import { IsEntero } from '../../../common';
 
 /**
  * ============================================================================
@@ -14,7 +16,7 @@ import { IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
  * ============================================================================
  */
 export class NotaWriteDto {
-  @IsInt({ message: 'Debe indicar la orden de trabajo.' })
+  @IsEntero({ message: 'Debe indicar la orden de trabajo.' })
   @Min(1, { message: 'Debe indicar la orden de trabajo.' })
   orden_trabajo: number;
 

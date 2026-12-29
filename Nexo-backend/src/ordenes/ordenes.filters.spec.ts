@@ -79,6 +79,12 @@ describe('ORDEN_FILTERS', () => {
     'tecnico_apellido2',
   ];
 
+  it('`cliente_id` es exacto: la ficha pide las órdenes de UN cliente', () => {
+    // Lo manda la ficha del cliente, no el panel de filtros. Con `rut` e
+    // `icontains`, "1.234.567-8" traía también las de "11.234.567-8".
+    expect(clausulas({ cliente_id: '42' })).toEqual([{ cliente_id: 42 }]);
+  });
+
   it('el config del frontend declara 52 params', () => {
     // Si este número cambia, alguien tocó el config y hay que revisar el mapa.
     expect(PARAMS_DEL_FRONTEND).toHaveLength(52);
@@ -95,7 +101,8 @@ describe('ORDEN_FILTERS', () => {
   });
 
   it('no declara filtros que el frontend nunca manda', () => {
-    const declarados = Object.keys(ORDEN_FILTERS);
+    // `cliente_id` lo manda la ficha del cliente, no el panel de filtros.
+    const declarados = Object.keys(ORDEN_FILTERS).filter((clave) => clave !== 'cliente_id');
     // Los `daterange` y `numrange` se declaran por prefijo, no por param.
     const prefijos = [
       'fecha_ingreso',
@@ -131,7 +138,12 @@ describe('ORDEN_FILTERS', () => {
       ]);
 
       expect(clausulas({ rut: '16.204' })).toEqual([
-        { rut: { contains: '16.204', mode: 'insensitive' } },
+        {
+          OR: [
+            { rut: { contains: '16.204', mode: 'insensitive' } },
+            { rut: { contains: '16204', mode: 'insensitive' } },
+          ],
+        },
       ]);
     });
   });

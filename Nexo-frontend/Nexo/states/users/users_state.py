@@ -1,3 +1,5 @@
+from typing import Any
+
 import reflex as rx
 
 from ...config.permisos import NOMBRES_DE_ROL
@@ -77,22 +79,6 @@ class UsersState(APIState):
         self.clave_abierta = abierta
         self.clave_nueva = ""
 
-    async def _todos(self, url: str) -> list[dict] | None:
-        """Todas las páginas de un listado, o None si alguna falla."""
-        filas: list[dict] = []
-        page = 1
-        while True:
-            response = await self.fetch_with_auth(
-                url, params={"page": page, "page_size": PAGE_SIZE}
-            )
-            if response is None or response.status_code != 200:
-                return None
-            data = response.json()
-            filas += data["results"]
-            if data["next"] is None:
-                return filas
-            page += 1
-
     @rx.event
     async def load(self):
         if not self.administra_usuarios:
@@ -101,9 +87,13 @@ class UsersState(APIState):
         self.loading = True
         yield
 
-        usuarios = await self._todos(API_URL)
-        tecnicos = await self._todos(f"{API_BASE_URL}/tecnicos-ordenes/")
+        usuarios, salida = await self._traer_todo("/usuarios/", page_size=PAGE_SIZE)
+        if salida is None:
+            tecnicos, salida = await self._traer_todo("/tecnicos-ordenes/")
         self.loading = False
+        if salida is not None:
+            yield salida
+            return
 
         if usuarios is None or tecnicos is None:
             yield rx.toast.error("No se pudieron cargar los usuarios")
@@ -151,16 +141,21 @@ class UsersState(APIState):
         self.clave_nueva = ""
         self.clave_abierta = True
 
-    async def _enviar(self, method: str, url: str, payload: dict) -> bool:
-        """True si se guardó; si no, deja los motivos en `errores`."""
+    async def _enviar(self, method: str, url: str, payload: dict) -> tuple[bool, Any]:
+        """
+        `(se guardó, salida)`. Si no se guardó, deja los motivos en `errores`;
+        `salida` es la redirección a /login cuando venció la sesión.
+        """
         self.errores = {}
         response = await self.fetch_with_auth(url, method=method, json_data=payload)
 
         if response is None:
             self.errores = {"detail": "No se pudo conectar con el servidor."}
-            return False
+            return False, None
+        if response.status_code == 401:
+            return False, self.logout()
         if response.is_success:
-            return True
+            return True, None
 
         try:
             self.errores = {
@@ -169,7 +164,7 @@ class UsersState(APIState):
             }
         except (ValueError, AttributeError):
             self.errores = {"detail": f"Error {response.status_code}"}
-        return False
+        return False, None
 
     @rx.event
     async def guardar(self):
@@ -187,8 +182,11 @@ class UsersState(APIState):
 
         self.saving = True
         yield
-        guardado = await self._enviar(method, url, payload)
+        guardado, salida = await self._enviar(method, url, payload)
         self.saving = False
+        if salida is not None:
+            yield salida
+            return
 
         if guardado:
             self.form_abierto = False
@@ -200,12 +198,15 @@ class UsersState(APIState):
     async def guardar_clave(self):
         self.saving = True
         yield
-        guardada = await self._enviar(
+        guardada, salida = await self._enviar(
             "POST",
             f"{API_URL}{self.clave_usuario_id}/password/",
             {"password": self.clave_nueva},
         )
         self.saving = False
+        if salida is not None:
+            yield salida
+            return
 
         if guardada:
             self.clave_abierta = False

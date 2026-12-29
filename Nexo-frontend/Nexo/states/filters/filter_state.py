@@ -1,8 +1,8 @@
 import asyncio
 import time
-from typing import ClassVar
+from typing import Any, ClassVar
 
-from ...config.settings import API_BASE_URL
+from ...config.settings import DEMO_MODE
 from ...states.api.api_state import APIState
 
 
@@ -53,56 +53,22 @@ class FilterState(APIState):
             cls._cache_ts.clear()
             cls._options_cache.clear()
 
-    async def _load_paginated(self, endpoint: str, page_size: int = 500) -> list[dict]:
-        all_items: list[dict] = []
-        page = 1
-        has_more = True
-
-        while has_more:
-            response = await self.fetch_with_auth(
-                url=f"{API_BASE_URL}{endpoint}",
-                method="GET",
-                params={"page": page, "page_size": page_size},
-            )
-
-            if response and response.status_code == 200:
-                data = response.json()
-
-                if isinstance(data, dict):
-                    items = data.get("results") or data.get("data") or []
-                    has_more = data.get("next") is not None
-                elif isinstance(data, list):
-                    items = data
-                    has_more = False
-                else:
-                    items = []
-                    has_more = False
-
-                all_items.extend(items)
-                page += 1
-            else:
-                print(
-                    f"Error API {endpoint} (página {page}): "
-                    f"{response.status_code if response else 'Sin respuesta'}"
-                )
-                has_more = False
-
-        return all_items
-
-    async def _fetch_options(self, key: str, endpoint: str, field: str) -> list[str]:
-        """Devuelve la lista de opciones para ``key``.
+    async def _fetch_options(self, key: str, endpoint: str, field: str) -> tuple[list[str], Any]:
+        """Devuelve ``(opciones, salida)``; ``salida`` es la de ``_traer_todo``.
 
         Si la caché está fresca (< TTL) devuelve el valor cacheado sin red.
         Si está stale, pagina el endpoint, extrae ``field`` de cada ítem,
         deduplica y ordena alfabéticamente. El timestamp se escribe SOLO tras
-        una carga exitosa.
+        una carga **completa**: la caché es de todos los usuarios.
         """
         now = time.time()
         if now - self.__class__._cache_ts.get(key, 0) < self._FILTER_TTL:
-            return self.__class__._options_cache.get(key, [])
+            return self.__class__._options_cache.get(key, []), None
 
         try:
-            all_items = await self._load_paginated(endpoint)
+            all_items, salida = await self._traer_todo(endpoint)
+            if all_items is None:
+                return self.__class__._options_cache.get(key, []), salida
             valores = sorted(
                 {
                     str(item.get(field)).strip()
@@ -112,26 +78,30 @@ class FilterState(APIState):
             )
             self.__class__._options_cache[key] = valores
             self.__class__._cache_ts[key] = time.time()
-            return valores
+            return valores, None
         except Exception as e:
             print(f"Excepción cargando opciones de filtro '{key}': {e}")
-            return self.__class__._options_cache.get(key, [])
+            return self.__class__._options_cache.get(key, []), None
 
     async def load_sectores(self):
-        self.sector_options = await self._fetch_options("sector", "/sectores/", "sector")
+        self.sector_options, salida = await self._fetch_options("sector", "/sectores/", "sector")
+        return salida
 
     async def load_zonas(self):
-        self.zona_options = await self._fetch_options("zona", "/zonas/", "zona")
+        self.zona_options, salida = await self._fetch_options("zona", "/zonas/", "zona")
+        return salida
 
     async def load_all(self):
         # Guard de token: en el on_load de la página este handler corre después
         # de AuthState.verify_token (los eventos de on_load se procesan en orden,
         # serializados por sesión). El guard es la red de seguridad ante cualquier
         # carrera residual: si el token aún no está hidratado, salimos en silencio
-        # en vez de que fetch_with_auth cancele con "No hay access_token".
-        if not self.access_token:
+        # en vez de que fetch_with_auth cancele con "No hay access_token". En demo
+        # no hay token y se carga igual.
+        if not self.access_token and not DEMO_MODE:
             return
-        await asyncio.gather(
+        salidas = await asyncio.gather(
             self.load_sectores(),
             self.load_zonas(),
         )
+        return next((s for s in salidas if s is not None), None)

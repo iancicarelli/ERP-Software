@@ -67,7 +67,7 @@ CLIENT_FILTER_CONFIG = {
     "rut": {
         "label": "Buscar por RUT",
         "type": "search",  
-        "placeholder": "08.291.711-K"
+        "placeholder": "8.291.711-K"
     },
     "id": {
         "label": "Buscar por ID",

@@ -36,7 +36,7 @@ import {
  * uno solo: asignar el cliente al que corresponde una transferencia suelta.
  *
  * La ingesta (D10) entra por `POST /api/transferencias/import/` con el formato
- * de `FORMATO_INGESTA.md`, idempotente por `codigo_transferencia`.
+ * de `docs/tecnica/formato-ingesta.md`, idempotente por `codigo_transferencia`.
  * ============================================================================
  */
 @Injectable()
@@ -132,29 +132,28 @@ export class TransferenciasService {
           where: { rut: { in: ruts } },
           select: { id: true, rut: true },
         }),
-      items.map((item) => item.cliente_rut ?? item.rut_transferencia),
+      items.map(rutDelCliente),
     );
 
     const existentes = await this.prisma.transferencia.findMany({
       where: {
         codigo_transferencia: { in: items.map((item) => item.codigo_transferencia) },
       },
-      select: { codigo_transferencia: true },
+      select: { codigo_transferencia: true, cliente_id: true },
     });
-    const yaEstaban = new Set(existentes.map((fila) => fila.codigo_transferencia));
+    const clienteActual = new Map(
+      existentes.map((fila) => [fila.codigo_transferencia, fila.cliente_id]),
+    );
 
     let sinCliente = 0;
 
     await this.prisma.$transaction(
       items.map((item) => {
-        // Se prueba primero `cliente_rut` y después `rut_transferencia`: el
-        // banco informa el RUT de quien transfirió, que en la enorme mayoría de
-        // los casos ES el cliente. Aprovecharlo evita dejar para asignación
-        // manual filas que se resuelven solas.
-        const cliente_id = clienteIdDeRut(
-          porRut,
-          item.cliente_rut ?? item.rut_transferencia,
-        );
+        // Un cliente ya asignado no se toca: reimportar el archivo del banco
+        // desharía lo que se corrigió con `asignarCliente()`.
+        const cliente_id =
+          clienteActual.get(item.codigo_transferencia) ??
+          clienteIdDeRut(porRut, rutDelCliente(item));
         if (cliente_id === null) sinCliente += 1;
 
         const datos = {
@@ -177,7 +176,7 @@ export class TransferenciasService {
     );
 
     const actualizados = items.filter((item) =>
-      yaEstaban.has(item.codigo_transferencia),
+      clienteActual.has(item.codigo_transferencia),
     ).length;
 
     return {
@@ -251,6 +250,16 @@ export class TransferenciasService {
 
     if (!existe) throw new NotFoundException('No encontrado.');
   }
+}
+
+/**
+ * Se prueba primero `cliente_rut` y después `rut_transferencia`: el banco
+ * informa el RUT de quien transfirió, que en la enorme mayoría de los casos ES
+ * el cliente. Aprovecharlo evita dejar para asignación manual filas que se
+ * resuelven solas.
+ */
+function rutDelCliente(item: ImportTransferenciaDto): string | null {
+  return texto(item.cliente_rut) ?? texto(item.rut_transferencia);
 }
 
 /**

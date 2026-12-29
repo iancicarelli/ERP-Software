@@ -70,7 +70,7 @@ export class PagosController {
   /**
    * `POST /api/pagos/import/` — ingesta idempotente (D10).
    *
-   * Formato del cuerpo: `FORMATO_INGESTA.md` y `common/import/import.dto.ts`.
+   * Formato del cuerpo: `docs/tecnica/formato-ingesta.md` y `common/import/import.dto.ts`.
    *
    * **200 y no 201** aunque cree filas: la respuesta no es "se creó este
    * recurso, acá está" sino un resumen del lote (`{recibidos, creados,

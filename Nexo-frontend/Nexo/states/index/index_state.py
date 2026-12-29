@@ -124,9 +124,11 @@ class IndexState(APIState):
         cls._cache_data = None
         cls._cache_timestamp = 0.0
 
-    async def _fetch_dashboard_stats(self) -> dict[str, Any] | None:
+    async def _fetch_dashboard_stats(self) -> tuple[dict[str, Any] | None, Any]:
         """
-        Un request. `None` cuando falla — y `None` es lo que impide cachear.
+        Un request: `(datos, None)`, o `(None, salida)` cuando falla — y `None`
+        es lo que impide cachear. `salida` es la redirección a /login si fue un
+        401.
 
         Antes, en lugar de esto había una heurística: si las 37 métricas daban
         0 se asumía que la carga había fallado y no se cacheaba. Con un solo
@@ -138,24 +140,24 @@ class IndexState(APIState):
             response = await self.fetch_with_auth(url=STATS_URL, method="GET")
         except Exception as e:
             print(f"Error cargando /dashboard/stats/: {e}")
-            return None
+            return None, None
 
         if not response:
-            return None
+            return None, None
 
         if response.status_code == 401:
             # Sesión vencida o demo agotada: el flujo de siempre.
-            return None
+            return None, self.logout()
 
         if response.status_code != 200:
             print(f"Error /dashboard/stats/: {response.status_code} {response.text[:200]}")
-            return None
+            return None, None
 
         try:
-            return response.json()
+            return response.json(), None
         except Exception as e:
             print(f"Respuesta ilegible de /dashboard/stats/: {e}")
-            return None
+            return None, None
 
     def _apply_dashboard_stats(self, data: dict[str, Any]) -> None:
         """
@@ -309,7 +311,10 @@ class IndexState(APIState):
                 self._apply_dashboard_stats(cls._cache_data)
                 return
 
-            data = await self._fetch_dashboard_stats()
+            data, salida = await self._fetch_dashboard_stats()
+            if salida is not None:
+                yield salida
+                return
             if data is None:
                 # Se conservan los números que ya estaban en pantalla: mejor un
                 # dato de hace dos minutos que la grilla entera en 0.

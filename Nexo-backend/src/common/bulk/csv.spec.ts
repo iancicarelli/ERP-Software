@@ -61,6 +61,37 @@ describe('celdaCsv()', () => {
   });
 });
 
+describe('celdaCsv() contra inyección de fórmulas', () => {
+  it.each([
+    ['=1+1', "'=1+1"],
+    ['=HYPERLINK("http://x";"ver")', `"'=HYPERLINK(""http://x"";""ver"")"`],
+    ['+cmd|calc', "'+cmd|calc"],
+    ['-2+3+A1', "'-2+3+A1"],
+    ['@SUM(A1)', "'@SUM(A1)"],
+    ['\t=1+1', "'\t=1+1"],
+    ['\r=1+1', `"'\r=1+1"`],
+    ['+', "'+"],
+    ['+56+A1', "'+56+A1"],
+    ['+56 9 1234 5678 =1+1', "'+56 9 1234 5678 =1+1"],
+  ])('%j sale como texto', (entrada, esperado) => {
+    expect(celdaCsv(entrada)).toBe(esperado);
+  });
+
+  it.each([
+    [-1500, '-1500'],
+    ['-1500', '-1500'],
+    ['-36.8261', '-36.8261'],
+    ['-1.500,50', '"-1.500,50"'],
+    ['-36.82, -73.05', '"-36.82, -73.05"'],
+    ['+56 9 1234 5678', '+56 9 1234 5678'],
+    ['+56912345678', '+56912345678'],
+    ['+56 (41) 212-3456', '+56 (41) 212-3456'],
+    ['ana@correo.cl', 'ana@correo.cl'],
+  ])('%j no se altera', (entrada, esperado) => {
+    expect(celdaCsv(entrada)).toBe(esperado);
+  });
+});
+
 describe('lineaCsv()', () => {
   it('junta con punto y coma y termina en CRLF', () => {
     expect(lineaCsv(['a', 'b'])).toBe('a;b\r\n');

@@ -70,17 +70,22 @@ class ClientDetailState(GenericDetailState):
         self._toggle_bool(field, value)
 
     async def load_cliente_by_id(self, cliente_id: int):
-        await self._load_by_id(cliente_id)
+        return await self._load_by_id(cliente_id)
 
     def redirect_if_empty(self):
         if not self.cliente:
-            return rx.redirect("/clients")
+            return rx.redirect("/client")
 
     async def reload_cliente(self):
         """Recarga el cliente, su tabla de servicios y su tabla de direcciones."""
         if self.cliente and self.cliente.id:
             from ...states.addresses.direction_table_state import DirectionTableState
-            await self.load_cliente_by_id(self.cliente.id)
+            salida = await self.load_cliente_by_id(self.cliente.id)
+            if salida is not None:
+                yield salida
+                return
+            if not self.cliente:
+                return
             yield ClientTableServiceState.load_services_for_client(self.cliente.id)
             yield DirectionTableState.load_directions_for_client(self.cliente.id)
 
@@ -113,9 +118,6 @@ class ClientDetailState(GenericDetailState):
                 return
             if not self.cliente.apellido1 or not self.cliente.apellido1.strip():
                 yield rx.toast.warning("Debe ingresar el apellido paterno")
-                return
-            if not self.cliente.apellido2 or not self.cliente.apellido2.strip():
-                yield rx.toast.warning("Debe ingresar el apellido materno")
                 return
 
             put_payload = {

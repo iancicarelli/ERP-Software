@@ -1,13 +1,13 @@
 import {
   IsBoolean,
-  IsDateString,
-  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
   Min,
 } from 'class-validator';
+
+import { IsEntero, IsFechaReal } from '../../common';
 
 /**
  * ============================================================================
@@ -75,11 +75,11 @@ export class OrdenWriteDto {
 
   // ── Kobo ──────────────────────────────────────────────────────────────────
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   koboid?: number | null;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   koboid_serie?: number | null;
 
   @IsOptional()
@@ -88,7 +88,7 @@ export class OrdenWriteDto {
   kobo_asset_uid?: string;
 
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha válida.' })
+  @IsFechaReal('Debe ser una fecha válida.')
   kobo_submission_time?: string | null;
 
   // ── Contrato / tipo de orden ──────────────────────────────────────────────
@@ -97,7 +97,7 @@ export class OrdenWriteDto {
   contrato_nuevo?: boolean;
 
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha con formato AAAA-MM-DD.' })
+  @IsFechaReal('Debe ser una fecha que exista, con formato AAAA-MM-DD.')
   fecha_contrato?: string | null;
 
   @IsOptional()
@@ -116,37 +116,37 @@ export class OrdenWriteDto {
   // Todas opcionales y nullables: el frontend manda `... or None` en cada una,
   // y `causa` directamente omite la clave cuando no hay causa elegida.
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar un servicio.' })
+  @IsEntero({ message: 'Debe seleccionar un servicio.' })
   @Min(1, { message: 'Debe seleccionar un servicio.' })
   servicio?: number | null;
 
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar un estado.' })
+  @IsEntero({ message: 'Debe seleccionar un estado.' })
   @Min(1, { message: 'Debe seleccionar un estado.' })
   estado?: number | null;
 
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar una causa.' })
+  @IsEntero({ message: 'Debe seleccionar una causa.' })
   @Min(1, { message: 'Debe seleccionar una causa.' })
   causa?: number | null;
 
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar una zona.' })
+  @IsEntero({ message: 'Debe seleccionar una zona.' })
   @Min(1, { message: 'Debe seleccionar una zona.' })
   zona?: number | null;
 
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar un sector.' })
+  @IsEntero({ message: 'Debe seleccionar un sector.' })
   @Min(1, { message: 'Debe seleccionar un sector.' })
   sector?: number | null;
 
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar un vendedor.' })
+  @IsEntero({ message: 'Debe seleccionar un vendedor.' })
   @Min(1, { message: 'Debe seleccionar un vendedor.' })
   vendedor?: number | null;
 
   @IsOptional()
-  @IsInt({ message: 'Debe seleccionar un técnico.' })
+  @IsEntero({ message: 'Debe seleccionar un técnico.' })
   @Min(1, { message: 'Debe seleccionar un técnico.' })
   tecnico?: number | null;
 
@@ -158,33 +158,33 @@ export class OrdenWriteDto {
 
   // ── Equipamiento ──────────────────────────────────────────────────────────
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   anexos_extras?: number;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   anexos_extras_exterior?: number;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   sintonizadores?: number;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   extensores_wifi?: number;
 
   // ── Costos (enteros por D5: CLP no tiene centavos) ────────────────────────
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   metros_extras?: number;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   costo_metros_extras?: number;
 
@@ -193,12 +193,12 @@ export class OrdenWriteDto {
   pago_instalacion?: boolean;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   costo_instalacion?: number;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   monto?: number;
 
@@ -225,7 +225,7 @@ export class OrdenWriteDto {
   ducto?: boolean;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   metros_ducto?: number;
 
@@ -242,7 +242,7 @@ export class OrdenWriteDto {
   postacion?: boolean;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   @Min(0, { message: 'No puede ser negativo.' })
   postes?: number;
 
@@ -278,17 +278,17 @@ export class OrdenWriteDto {
   comision_pagada?: boolean;
 
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha con formato AAAA-MM-DD.' })
+  @IsFechaReal('Debe ser una fecha que exista, con formato AAAA-MM-DD.')
   fecha_pago?: string | null;
 
   // ── Fechas de gestión ─────────────────────────────────────────────────────
   // `fecha_programado` llega de un `datetime-local` (`"2026-08-11T14:30"`) y
-  // `fecha_instalado` de un `date`. `@IsDateString()` acepta las dos formas.
+  // `fecha_instalado` de un `date`. `@IsFechaReal()` acepta las dos formas.
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha válida.' })
+  @IsFechaReal('Debe ser una fecha válida.')
   fecha_programado?: string | null;
 
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha válida.' })
+  @IsFechaReal('Debe ser una fecha válida.')
   fecha_instalado?: string | null;
 }

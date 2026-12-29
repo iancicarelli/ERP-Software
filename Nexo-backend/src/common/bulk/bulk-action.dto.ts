@@ -2,11 +2,12 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsInt,
   IsNotEmpty,
   IsString,
   Min,
 } from 'class-validator';
+
+import { IsEntero } from '../enteros';
 
 /**
  * ============================================================================
@@ -48,7 +49,7 @@ export class BulkActionDto {
   @ArrayMaxSize(MAX_SELECCION, {
     message: `No se pueden procesar más de ${MAX_SELECCION} registros a la vez. Achicá la selección con los filtros.`,
   })
-  @IsInt({ each: true, message: 'Cada id debe ser un número entero.' })
+  @IsEntero({ each: true, message: 'Cada id debe ser un número entero.' })
   @Min(1, { each: true, message: 'Cada id debe ser un número positivo.' })
   selected_ids: number[];
 }

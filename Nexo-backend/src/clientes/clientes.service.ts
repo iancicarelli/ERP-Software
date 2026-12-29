@@ -4,6 +4,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 
 import {
+  aFecha,
   csvComoStream,
   FilterEngine,
   lotesOrdenados,
@@ -11,6 +12,7 @@ import {
   PaginationParams,
   RawQuery,
   resolveCountFilters,
+  vacioANull,
 } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import { sumaDeServiciosActivos } from '../servicios/monto-total';
@@ -295,24 +297,6 @@ function aDatosPrisma(dto: ClienteWriteDto): Prisma.ClienteUncheckedCreateInput 
     baja_por_renuncia: dto.baja_por_renuncia,
     baja_por_morosidad: dto.baja_por_morosidad,
   };
-}
-
-/**
- * `""` → `null`. El frontend manda cadena vacía en todos los opcionales que el
- * usuario no completó (`self.cliente.nombre2 or ""`). Guardarla haría que
- * `email = ''` y `email IS NULL` sean dos cosas distintas en la base para el
- * mismo hecho: "no hay correo".
- */
-function vacioANull(valor: string | undefined): string | null | undefined {
-  if (valor === undefined) return undefined;
-  const limpio = valor.trim();
-  return limpio === '' ? null : limpio;
-}
-
-function aFecha(valor: string | null | undefined): Date | null | undefined {
-  if (valor === undefined) return undefined;
-  if (valor === null || valor === '') return null;
-  return new Date(valor);
 }
 
 /**

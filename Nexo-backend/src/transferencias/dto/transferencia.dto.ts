@@ -1,4 +1,6 @@
-import { IsInt, Min } from 'class-validator';
+import { Min } from 'class-validator';
+
+import { IsEntero } from '../../common';
 
 /**
  * ============================================================================
@@ -31,7 +33,7 @@ export class AsignarClienteDto {
    * intención de desasignar. Rechazarlo con un 400 legible es mejor que
    * guardar un `cliente_id: null` que nadie pidió.
    */
-  @IsInt({ message: 'Este campo debe ser un número entero.' })
+  @IsEntero({ message: 'Este campo debe ser un número entero.' })
   @Min(1, { message: 'Debe seleccionar un cliente.' })
   cliente: number;
 }

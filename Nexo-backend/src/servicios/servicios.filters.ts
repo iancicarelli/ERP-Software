@@ -27,7 +27,7 @@ export const SERVICIO_FILTERS: FilterMap = {
   // `servicio_elemento` en el mapa de clientes.
   elemento_elemento: { type: 'relation', path: 'elemento.elemento' },
 
-  cliente_rut: { type: 'icontains', field: 'cliente.rut' },
+  cliente_rut: { type: 'rut', field: 'cliente.rut' },
   cliente_nombre1: { type: 'icontains', field: 'cliente.nombre1' },
   cliente_apellido1: { type: 'icontains', field: 'cliente.apellido1' },
   cliente_apellido2: { type: 'icontains', field: 'cliente.apellido2' },

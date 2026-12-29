@@ -1,5 +1,7 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 
+import { INT4_MAX } from '../enteros';
+
 /**
  * ============================================================================
  * Paginación estilo DRF (ROADMAP §3.2)
@@ -50,7 +52,8 @@ export function parsePagination(query: Record<string, unknown>): PaginationParam
   return {
     page,
     page_size,
-    skip: (page - 1) * page_size,
+    // Recortado a lo que Postgres acepta: más allá no hay filas igual.
+    skip: Math.min((page - 1) * page_size, INT4_MAX),
     take: page_size,
   };
 }

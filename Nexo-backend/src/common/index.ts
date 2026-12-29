@@ -3,6 +3,7 @@
  * necesitan para cumplir el contrato del frontend sin repetir código.
  */
 export * from './bulk';
+export * from './enteros';
 export * from './errors/drf-exception.filter';
 export * from './fechas';
 export * from './errors/drf-validation.exception';
@@ -14,4 +15,5 @@ export * from './filters/filter-map.types';
 export * from './import';
 export * from './pagination/pagination';
 export * from './rut';
+export * from './textos';
 export * from './pagination/pagination.interceptor';

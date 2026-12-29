@@ -25,8 +25,15 @@ const CLIENTE = { id: 42, rut: '16.204.579-2' };
 
 /** Lo que devuelven los `findMany`; cada test lo ajusta. */
 let clientes: Array<{ id: number; rut: string }> = [CLIENTE];
-let pagosExistentes: Array<{ document_type: string; folio_number: string }> = [];
-let transferenciasExistentes: Array<{ codigo_transferencia: string }> = [];
+let pagosExistentes: Array<{
+  document_type: string;
+  folio_number: string;
+  cliente_id: number | null;
+}> = [];
+let transferenciasExistentes: Array<{
+  codigo_transferencia: string;
+  cliente_id: number | null;
+}> = [];
 
 /** Los `upsert` que se ejecutaron, en orden. */
 let upserts: Array<{ entidad: string; args: Record<string, unknown> }> = [];
@@ -136,7 +143,9 @@ describe('ingesta sobre HTTP', () => {
     });
 
     it('distingue creados de actualizados por la clave natural', async () => {
-      pagosExistentes = [{ document_type: 'BOLETAELEC', folio_number: 'IMP-0001' }];
+      pagosExistentes = [
+        { document_type: 'BOLETAELEC', folio_number: 'IMP-0001', cliente_id: null },
+      ];
 
       const { body } = await importar('pagos', [
         PAGO,
@@ -181,6 +190,83 @@ describe('ingesta sobre HTTP', () => {
 
       expect(body.sin_cliente).toBe(0);
       expect(upserts[0].args.create).toMatchObject({ cliente_id: 42 });
+    });
+  });
+
+  // ── Reimportar no deshace una asignación ──────────────────────────────────
+
+  describe('una fila que ya tiene cliente lo conserva', () => {
+    const PAGO_EXISTENTE = {
+      document_type: PAGO.document_type,
+      folio_number: PAGO.folio_number,
+    };
+    const TRANSFERENCIA_EXISTENTE = {
+      codigo_transferencia: TRANSFERENCIA.codigo_transferencia,
+    };
+
+    it.each([
+      ['el archivo no trae RUT', {}],
+      ['el RUT no está en clientes', { cliente_rut: '99.999.999-9' }],
+      ['el RUT es de otro cliente', { cliente_rut: CLIENTE.rut }],
+    ])('pago: %s', async (_caso, extra) => {
+      pagosExistentes = [{ ...PAGO_EXISTENTE, cliente_id: 7 }];
+
+      const { body } = await importar('pagos', [{ ...PAGO, ...extra }]);
+
+      expect(upserts[0].args.update).toMatchObject({ cliente_id: 7 });
+      expect(body).toMatchObject({ actualizados: 1, sin_cliente: 0 });
+    });
+
+    it.each([
+      ['el archivo no trae RUT', {}],
+      ['el RUT no está en clientes', { rut_transferencia: '99.999.999-9' }],
+      ['el RUT es de otro cliente', { rut_transferencia: CLIENTE.rut }],
+    ])('transferencia: %s', async (_caso, extra) => {
+      transferenciasExistentes = [{ ...TRANSFERENCIA_EXISTENTE, cliente_id: 7 }];
+
+      const { body } = await importar('transferencias', [{ ...TRANSFERENCIA, ...extra }]);
+
+      expect(upserts[0].args.update).toMatchObject({ cliente_id: 7 });
+      expect(body).toMatchObject({ actualizados: 1, sin_cliente: 0 });
+    });
+
+    it('si la fila no tenía cliente, la vincula por RUT', async () => {
+      pagosExistentes = [{ ...PAGO_EXISTENTE, cliente_id: null }];
+      transferenciasExistentes = [{ ...TRANSFERENCIA_EXISTENTE, cliente_id: null }];
+
+      const pagos = await importar('pagos', [{ ...PAGO, cliente_rut: CLIENTE.rut }]);
+      const transferencias = await importar('transferencias', [
+        { ...TRANSFERENCIA, rut_transferencia: CLIENTE.rut },
+      ]);
+
+      expect(upserts[0].args.update).toMatchObject({ cliente_id: 42 });
+      expect(upserts[1].args.update).toMatchObject({ cliente_id: 42 });
+      expect(pagos.body.sin_cliente).toBe(0);
+      expect(transferencias.body.sin_cliente).toBe(0);
+    });
+
+    it('`sin_cliente` cuenta solo las que quedan sin cliente', async () => {
+      pagosExistentes = [
+        { ...PAGO_EXISTENTE, cliente_id: 7 },
+        { ...PAGO_EXISTENTE, folio_number: 'IMP-0002', cliente_id: null },
+      ];
+
+      const { body } = await importar('pagos', [
+        PAGO,
+        { ...PAGO, folio_number: 'IMP-0002' },
+        { ...PAGO, folio_number: 'IMP-0003' },
+      ]);
+
+      expect(body).toMatchObject({ creados: 1, actualizados: 2, sin_cliente: 2 });
+    });
+
+    it('un `cliente_rut` vacío no tapa el RUT del banco', async () => {
+      const { body } = await importar('transferencias', [
+        { ...TRANSFERENCIA, cliente_rut: '', rut_transferencia: CLIENTE.rut },
+      ]);
+
+      expect(upserts[0].args.create).toMatchObject({ cliente_id: 42 });
+      expect(body.sin_cliente).toBe(0);
     });
   });
 
@@ -239,6 +325,34 @@ describe('ingesta sobre HTTP', () => {
 
       expect(status).toBe(400);
       expect(body).toHaveProperty(['items.1.date']);
+    });
+
+    it.each(['2026-02-31', '2026-13-45', '2025-02-29', '2026-00-10', '0000-01-01'])(
+      'rechaza la fecha inexistente %s en todos los campos de fecha',
+      async (mala) => {
+        const pagos = await importar('pagos', [
+          { ...PAGO, date: mala, entry_date: mala, expiration_date: mala },
+        ]);
+        const transferencias = await importar('transferencias', [
+          { ...TRANSFERENCIA, fecha: mala },
+        ]);
+
+        expect(pagos.status).toBe(400);
+        expect(Object.keys(pagos.body).sort()).toEqual([
+          'items.0.date',
+          'items.0.entry_date',
+          'items.0.expiration_date',
+        ]);
+        expect(transferencias.status).toBe(400);
+        expect(Object.keys(transferencias.body)).toEqual(['items.0.fecha']);
+        expect(upserts).toHaveLength(0);
+      },
+    );
+
+    it('acepta el 29 de febrero de un año bisiesto', async () => {
+      const { status } = await importar('pagos', [{ ...PAGO, date: '2028-02-29' }]);
+
+      expect(status).toBe(200);
     });
 
     it('nada se escribe si una sola fila es inválida', async () => {

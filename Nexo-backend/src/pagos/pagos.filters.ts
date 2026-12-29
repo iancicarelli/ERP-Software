@@ -62,7 +62,7 @@ export const PAGO_FILTERS: FilterMap = {
   // El select del frontend ofrece los años como texto ("2024"); la columna es
   // `SmallInt`. Sin el cast, el engine compararía string contra int y Prisma
   // tiraría un error de tipo en vez de filtrar.
-  fiscalYear: { type: 'exact', field: 'fiscal_year', cast: 'int' },
+  fiscalYear: { type: 'exact', field: 'fiscal_year', cast: 'smallint' },
 
   voucherType: { type: 'exact', field: 'voucher_type' },
   documentType: { type: 'exact', field: 'document_type' },
@@ -89,7 +89,7 @@ export const PAGO_FILTERS: FilterMap = {
    * pago sin conciliar no tiene cliente y su RUT es justamente el único dato
    * que permite encontrarlo — filtrar por la relación lo dejaría invisible.
    */
-  cliente_rut: { type: 'icontains', field: 'cliente_rut' },
+  cliente_rut: { type: 'rut', field: 'cliente_rut' },
 
   id: { type: 'exact', field: 'id', cast: 'int' },
 };

@@ -1,4 +1,6 @@
-import { IsDateString, IsInt, IsOptional, IsString, Min, ValidateIf } from 'class-validator';
+import { IsOptional, IsString, Min, ValidateIf } from 'class-validator';
+
+import { IsEntero, IsFechaReal } from '../../common';
 
 /**
  * `PATCH /api/ordenes/{id}/` — solo estos campos. El `PUT` reescribe la orden
@@ -10,7 +12,7 @@ export class OrdenAvanceDto {
   // `ValidateIf` y no `IsOptional`: este último dejaría pasar un `null`, y una
   // orden no se puede quedar sin estado.
   @ValidateIf((_dto, valor) => valor !== undefined)
-  @IsInt({ message: 'Debe seleccionar un estado.' })
+  @IsEntero({ message: 'Debe seleccionar un estado.' })
   @Min(1, { message: 'Debe seleccionar un estado.' })
   estado?: number;
 
@@ -19,10 +21,10 @@ export class OrdenAvanceDto {
   observacion?: string;
 
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha válida.' })
+  @IsFechaReal('Debe ser una fecha válida.')
   fecha_programado?: string | null;
 
   @IsOptional()
-  @IsDateString({}, { message: 'Debe ser una fecha válida.' })
+  @IsFechaReal('Debe ser una fecha válida.')
   fecha_instalado?: string | null;
 }

@@ -41,7 +41,8 @@ ENV/
 .DS_Store
 Thumbs.db
 
-# --- Documentos internos de planificación ---
+# --- Documentación de trabajo ---
+# En git solo van README.md, instructions.md, diagrams/ y screenshots/.
+/docs/
+/Nexo-frontend/CLAUDE.md
 rework.md
-DATABASE_SCHEMA.md
-ROADMAP.md

@@ -34,7 +34,7 @@ import { PAGO_INCLUDE, serializarPago } from './pagos.serializer';
  * De dónde salen los pagos en producción sigue abierto (R3), pero **ya no
  * bloquea**: como el formato del proveedor no se conoce, se definió uno propio
  * y `POST /api/pagos/import/` lo consume (`common/import/import.dto.ts` y
- * `FORMATO_INGESTA.md`). Conectar el sistema externo pasa a ser escribir un
+ * `docs/tecnica/formato-ingesta.md`). Conectar el sistema externo pasa a ser escribir un
  * traductor a ese formato, no diseñar la ingesta entera.
  *
  * Sigue sin haber alta ni edición **por pantalla**: importar no es lo mismo que
@@ -82,15 +82,21 @@ export class PagosService {
           folio_number,
         })),
       },
-      select: { document_type: true, folio_number: true },
+      select: { document_type: true, folio_number: true, cliente_id: true },
     });
-    const yaEstaban = new Set(existentes.map(claveDePago));
+    const clienteActual = new Map(
+      existentes.map((fila) => [claveDePago(fila), fila.cliente_id]),
+    );
 
     let sinCliente = 0;
 
     await this.prisma.$transaction(
       items.map((item) => {
-        const cliente_id = clienteIdDeRut(porRut, item.cliente_rut);
+        // Un cliente ya asignado no se toca: pudo ponerlo una persona, y el
+        // archivo no sabe más que ella.
+        const cliente_id =
+          clienteActual.get(claveDePago(item)) ??
+          clienteIdDeRut(porRut, item.cliente_rut);
         if (cliente_id === null) sinCliente += 1;
 
         const datos = {
@@ -126,7 +132,9 @@ export class PagosService {
       }),
     );
 
-    const actualizados = items.filter((item) => yaEstaban.has(claveDePago(item))).length;
+    const actualizados = items.filter((item) =>
+      clienteActual.has(claveDePago(item)),
+    ).length;
 
     return {
       // `recibidos` cuenta lo que mandó el cliente, antes de deduplicar: si el

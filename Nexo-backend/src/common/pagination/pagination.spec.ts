@@ -47,6 +47,10 @@ describe('parsePagination', () => {
     });
   });
 
+  it('una página imposible no genera un `skip` que Postgres rechace', () => {
+    expect(parsePagination({ page: '9007199254740991' }).skip).toBeLessThanOrEqual(2_147_483_647);
+  });
+
   it('recorta un page_size excesivo en vez de fallar', () => {
     expect(parsePagination({ page_size: '999999' })).toMatchObject({
       page_size: MAX_PAGE_SIZE,

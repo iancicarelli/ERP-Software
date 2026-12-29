@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 import reflex as rx
 from typing import Dict, Any, List
 
@@ -35,6 +37,18 @@ def helper_compute_filters(
     return computed_list
 
 
+def dia_siguiente(fecha: str) -> str:
+    """
+    "Hasta el 15" incluye el 15, pero `_before` es exclusivo en la API (el
+    dashboard depende de eso): se manda el 16. En pantalla sigue el 15, porque
+    solo cambia el parámetro y no `filter_values`.
+    """
+    try:
+        return (date.fromisoformat(fecha) + timedelta(days=1)).isoformat()
+    except (ValueError, OverflowError):
+        return fecha
+
+
 class FilterableTableState(BaseTableState):
     filter_values: Dict[str, Any] = {}
     active_filter_keys: List[str] = []
@@ -57,7 +71,7 @@ class FilterableTableState(BaseTableState):
     async def remove_filter(self, field: str):
         if field in self.active_filter_keys:
             self.active_filter_keys.remove(field)
-        await self.set_filter_value(field, None, reload_table=True)
+        return await self.set_filter_value(field, None, reload_table=True)
 
     async def clear_all_filters(self):
         self.active_filter_keys = []
@@ -65,7 +79,7 @@ class FilterableTableState(BaseTableState):
         self.filters_cache = {}
         self.invalidate_cache()
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def clear_filters_only(self):
         self.active_filter_keys = []
@@ -76,12 +90,12 @@ class FilterableTableState(BaseTableState):
 
     async def handle_key_down(self, key: str):
         if key == "Enter":
-            await self.trigger_search()
+            return await self.trigger_search()
 
     async def trigger_search(self, *args):
         self.filters_cache = self.filter_values
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def set_filter_value(self, field: str, value: Any, reload_table: bool = True):
         normalized = self._normalize_value(field, value)
@@ -97,7 +111,7 @@ class FilterableTableState(BaseTableState):
         if should_reload:
             self.filters_cache = new_values
             self.page = 1
-            await self._perform_load()
+            return await self._perform_load()
 
     def _normalize_value(self, field: str, value: Any) -> Any:
         if isinstance(value, str):
@@ -121,18 +135,34 @@ class FilterableTableState(BaseTableState):
                 return None
         return value
 
-    async def get_filters(self) -> dict:
+    async def _get_filters(self) -> dict:
+        """
+        Los filtros activos como query params. Lo usan el listado y `all-ids`.
+
+        Lleva guion bajo a propósito: sin él, Reflex lo trata como evento y lo
+        ejecuta sobre el estado padre, que no conoce la config de cada tabla.
+        """
         params = {}
         for key, value in self.filters_cache.items():
             if value in (None, "", [], "None"):
                 continue
-            if value is True or value == "Si":
-                params[key] = True
-            elif value is False or value == "No":
-                params[key] = False
-            else:
-                params[key] = value
+            if self._es_fecha_hasta(key):
+                value = dia_siguiente(value)
+            param, valor = self._a_param(key, value)
+            params[param] = valor
         return params
+
+    def _es_fecha_hasta(self, key: str) -> bool:
+        conf = self.get_filter_config().get(key, {})
+        return conf.get("type") == "date" and key.endswith("_before")
+
+    def _a_param(self, key: str, value: Any) -> tuple[str, Any]:
+        """Nombre y valor con que viaja un filtro. Se redefine para los especiales."""
+        if value is True or value == "Si":
+            return key, True
+        if value is False or value == "No":
+            return key, False
+        return key, value
 
     @rx.var
     def active_filters_list(self) -> List[Dict[str, Any]]:

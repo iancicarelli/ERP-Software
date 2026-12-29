@@ -1,9 +1,9 @@
+import { applyDecorators } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsInt,
   IsOptional,
   IsString,
   Matches,
@@ -12,6 +12,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { IsEntero } from '../enteros';
+import { IsFechaReal } from '../fechas';
+
 /**
  * ============================================================================
  * Formato estándar de ingesta — D10
@@ -19,7 +22,7 @@ import {
  * Pagos y transferencias no se dan de alta por formulario: llegan de la
  * conciliación (banco, sistema de facturación). D10 dejó la ingesta como
  * entregable aparte "en cuanto se conozca el formato"; el formato real sigue sin
- * conocerse, así que se **define uno** y se documenta en `FORMATO_INGESTA.md`.
+ * conocerse, así que se **define uno** y se documenta en `docs/tecnica/formato-ingesta.md`.
  *
  * Las tres reglas que lo hacen un formato y no un capricho:
  *
@@ -52,7 +55,16 @@ export const MAX_FILAS_IMPORT = 5_000;
 /** `"2026-08-14"`. El mismo formato en el que la API las devuelve. */
 export const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-export const MENSAJE_FECHA = 'La fecha debe tener el formato YYYY-MM-DD.';
+export const MENSAJE_FECHA =
+  'Debe ser una fecha que exista, con el formato YYYY-MM-DD.';
+
+/** Con el formato exacto y que exista en el calendario. */
+function IsFechaDeIngesta(): PropertyDecorator {
+  return applyDecorators(
+    Matches(FECHA_ISO, { message: MENSAJE_FECHA }),
+    IsFechaReal(MENSAJE_FECHA),
+  );
+}
 
 /**
  * Campos que comparten pago y transferencia: el RUT del cliente como
@@ -84,15 +96,15 @@ export class ImportPagoDto extends FilaConClienteDto {
   folio_number: string;
 
   // ── Datos del pago ────────────────────────────────────────────────────────
-  @Matches(FECHA_ISO, { message: MENSAJE_FECHA })
+  @IsFechaDeIngesta()
   date: string;
 
-  @IsInt({ message: 'El monto debe ser un número entero de pesos (sin decimales).' })
+  @IsEntero({ message: 'El monto debe ser un número entero de pesos (sin decimales).' })
   @Min(0, { message: 'El monto no puede ser negativo.' })
   credit: number;
 
   @IsOptional()
-  @Matches(FECHA_ISO, { message: MENSAJE_FECHA })
+  @IsFechaDeIngesta()
   entry_date?: string;
 
   @IsOptional()
@@ -101,7 +113,7 @@ export class ImportPagoDto extends FilaConClienteDto {
   entry_user?: string;
 
   @IsOptional()
-  @Matches(FECHA_ISO, { message: MENSAJE_FECHA })
+  @IsFechaDeIngesta()
   expiration_date?: string;
 
   // ── Voucher del sistema de facturación ────────────────────────────────────
@@ -116,11 +128,11 @@ export class ImportPagoDto extends FilaConClienteDto {
   voucher_type?: string;
 
   @IsOptional()
-  @IsInt({ message: 'Este campo debe ser un número entero.' })
+  @IsEntero({ message: 'Este campo debe ser un número entero.' })
   voucher_number?: number;
 
   @IsOptional()
-  @IsInt({ message: 'Este campo debe ser un número entero.' })
+  @IsEntero({ message: 'Este campo debe ser un número entero.', smallint: true })
   fiscal_year?: number;
 }
 
@@ -132,10 +144,10 @@ export class ImportTransferenciaDto extends FilaConClienteDto {
   codigo_transferencia: string;
 
   // ── Datos de la transferencia ─────────────────────────────────────────────
-  @Matches(FECHA_ISO, { message: MENSAJE_FECHA })
+  @IsFechaDeIngesta()
   fecha: string;
 
-  @IsInt({ message: 'El monto debe ser un número entero de pesos (sin decimales).' })
+  @IsEntero({ message: 'El monto debe ser un número entero de pesos (sin decimales).' })
   @Min(0, { message: 'El monto no puede ser negativo.' })
   monto: number;
 

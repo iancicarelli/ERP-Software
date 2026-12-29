@@ -214,9 +214,6 @@ class OrdersAddState(GenericDetailState):
             if not self.orden.apellido1 or not self.orden.apellido1.strip():
                 yield rx.toast.warning("Debe ingresar el apellido paterno")
                 return
-            if not self.orden.apellido2 or not self.orden.apellido2.strip():
-                yield rx.toast.warning("Debe ingresar el apellido materno")
-                return
 
             zona_val = self.orden.zona_id or self.orden.zona
             if not zona_val or zona_val <= 0:

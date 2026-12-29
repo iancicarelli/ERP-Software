@@ -3,6 +3,8 @@ import { MiddlewareConsumer, Injectable } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 
+import { Prisma } from '@prisma/client';
+
 import { configureDrfLayer } from '../common/drf-layer';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrdenesModule } from './ordenes.module';
@@ -109,6 +111,7 @@ interface Registro {
   ordenCreate?: { data?: Record<string, unknown> };
   ordenUpdate?: { where?: unknown; data?: Record<string, unknown> };
   clienteFindFirst?: { where?: unknown };
+  ordenDelete?: { where?: unknown };
   ordenFindUnique?: { where?: unknown };
   notaFindMany?: { where?: unknown };
   notaCreate?: { data?: Record<string, unknown> };
@@ -140,6 +143,16 @@ const prismaFalso = {
     update: (args: { where: unknown; data: Record<string, unknown> }) => {
       registro.ordenUpdate = args;
       return Promise.resolve(ORDEN_FILA);
+    },
+    delete: (args: { where: { id: number } }) => {
+      registro.ordenDelete = args;
+      if (args.where.id === ORDEN_FILA.id) return Promise.resolve(ORDEN_FILA);
+      return Promise.reject(
+        new Prisma.PrismaClientKnownRequestError('No existe', {
+          code: 'P2025',
+          clientVersion: '6.0.0',
+        }),
+      );
     },
   },
   cliente: {
@@ -510,6 +523,81 @@ describe('Órdenes sobre HTTP', () => {
     });
   });
 
+  // ── Fechas y horas ────────────────────────────────────────────────────────
+
+  describe('fechas', () => {
+    const CAMPOS = [
+      'fecha_contrato',
+      'fecha_instalado',
+      'fecha_pago',
+      'fecha_programado',
+      'kobo_submission_time',
+    ];
+
+    it.each(['2026-02-31', '2026-13-45', '2026-02-31T10:00', '2026-03-10T25:00'])(
+      '%s no existe → 400 por campo',
+      async (mala) => {
+        const { status, body } = await pedir('/ordenes/', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...CUERPO_VALIDO,
+            ...Object.fromEntries(CAMPOS.map((campo) => [campo, mala])),
+          }),
+        });
+
+        expect(status).toBe(400);
+        expect(Object.keys(body).sort()).toEqual(CAMPOS);
+      },
+    );
+
+    it('el avance del técnico también las rechaza', async () => {
+      const { status, body } = await pedir('/ordenes/6329/', {
+        method: 'PATCH',
+        body: JSON.stringify({ fecha_programado: '2026-02-31T10:00' }),
+      });
+
+      expect(status).toBe(400);
+      expect(Object.keys(body)).toEqual(['fecha_programado']);
+    });
+
+    // `jest.zona-horaria.js` corre la suite en America/Santiago: en UTC este
+    // error no se ve.
+    it('guardar dos veces no corre la hora', async () => {
+      expect(new Date('2026-08-11T00:00').getTimezoneOffset()).not.toBe(0);
+
+      const guardar = jest
+        .spyOn(prismaFalso.ordenTrabajo, 'update')
+        .mockImplementation(((args: { data: object }) =>
+          Promise.resolve({ ...ORDEN_FILA, ...args.data })) as never);
+
+      let hora: unknown = '2026-08-11T14:30';
+      for (const method of ['PUT', 'PUT', 'PATCH']) {
+        const cuerpo = method === 'PUT' ? CUERPO_VALIDO : {};
+        const { body } = await pedir('/ordenes/6329/', {
+          method,
+          body: JSON.stringify({ ...cuerpo, fecha_programado: hora }),
+        });
+        hora = body.fecha_programado;
+        expect(hora).toBe('2026-08-11T14:30');
+      }
+      guardar.mockRestore();
+    });
+
+    it('una fecha con zona explícita se respeta', async () => {
+      await pedir('/ordenes/', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...CUERPO_VALIDO,
+          kobo_submission_time: '2026-08-11T14:30:00-04:00',
+        }),
+      });
+
+      expect(registro.ordenCreate?.data?.kobo_submission_time).toEqual(
+        new Date('2026-08-11T18:30:00.000Z'),
+      );
+    });
+  });
+
   // ── /api/notas-ordenes/ ───────────────────────────────────────────────────
 
   describe('GET /api/notas-ordenes/', () => {
@@ -606,6 +694,23 @@ describe('Órdenes sobre HTTP', () => {
 
       expect(status).toBe(400);
       expect(Object.keys(body)).toEqual(['estado']);
+    });
+  });
+
+  describe('DELETE /api/ordenes/{id}/', () => {
+    it('**204** sin cuerpo', async () => {
+      const { status, body } = await pedir('/ordenes/6329/', { method: 'DELETE' });
+
+      expect(status).toBe(204);
+      expect(body).toEqual({});
+      expect(registro.ordenDelete?.where).toEqual({ id: 6329 });
+    });
+
+    it.each(['1', '99999999999'])('404 si la orden %s no existe', async (id) => {
+      const { status, body } = await pedir(`/ordenes/${id}/`, { method: 'DELETE' });
+
+      expect(status).toBe(404);
+      expect(body).toEqual({ detail: 'No encontrado.' });
     });
   });
 

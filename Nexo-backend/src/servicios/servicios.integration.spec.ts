@@ -117,10 +117,15 @@ const prismaFalso = {
     },
   },
   cliente: {
+    count: ({ where }: { where: { id: number } }) => Promise.resolve(where.id === 99999 ? 0 : 1),
     update: (args: { where: unknown; data: Record<string, unknown> }) => {
       registro.clienteActualizado = args;
       return Promise.resolve(CLIENTE);
     },
+  },
+  direccion: {
+    findUnique: ({ where }: { where: { id: number } }) =>
+      Promise.resolve({ 3: { cliente_id: 42 }, 4: { cliente_id: 77 } }[where.id] ?? null),
   },
   elemento: {
     findUnique: () => Promise.resolve({ monto_base: montoBaseElemento }),
@@ -278,7 +283,12 @@ describe('Servicios sobre HTTP', () => {
 
       expect(registro.findMany?.where).toEqual({
         AND: [
-          { cliente: { rut: { contains: '16.204', mode: 'insensitive' } } },
+          {
+            OR: [
+              { cliente: { rut: { contains: '16.204', mode: 'insensitive' } } },
+              { cliente: { rut: { contains: '16204', mode: 'insensitive' } } },
+            ],
+          },
           { cliente: { apellido1: { contains: 'huen', mode: 'insensitive' } } },
         ],
       });
@@ -494,6 +504,54 @@ describe('Servicios sobre HTTP', () => {
      * anterior (`meta.field_name`) esto respondía "El cliente indicado no
      * existe." aunque el que faltara fuera el elemento.
      */
+    it.each([
+      ['/servicios/', 'POST'],
+      ['/servicios/7/', 'PUT'],
+    ])('%s %s rechaza una dirección de otro cliente', async (path, method) => {
+      const { status, body } = await pedir(path, {
+        method,
+        body: JSON.stringify({ ...CUERPO_VALIDO, direccion: 4 }),
+      });
+
+      expect(status).toBe(400);
+      expect(body).toEqual({ direccion: ['La dirección no pertenece al cliente del servicio.'] });
+      expect(registro.create).toBeUndefined();
+      expect(registro.update).toBeUndefined();
+    });
+
+    it('una dirección que no existe conserva su propio mensaje', async () => {
+      const { status, body } = await pedir('/servicios/', {
+        method: 'POST',
+        body: JSON.stringify({ ...CUERPO_VALIDO, direccion: 99999 }),
+      });
+
+      expect(status).toBe(400);
+      expect(body).toEqual({ direccion: ['La dirección indicada no existe.'] });
+    });
+
+    it('rechaza una cantidad cuyo monto derivado no entra en la base', async () => {
+      montoBaseElemento = 20_000;
+      const { status, body } = await pedir('/servicios/', {
+        method: 'POST',
+        body: JSON.stringify({ ...CUERPO_VALIDO, cantidad: 2_000_000 }),
+      });
+
+      expect(status).toBe(400);
+      expect(Object.keys(body)).toEqual(['cantidad']);
+    });
+
+    it('rechaza el monto que haría desbordar el total del cliente', async () => {
+      sumaServiciosActivos = 3_000_000_000;
+      const { status, body } = await pedir('/servicios/', {
+        method: 'POST',
+        body: JSON.stringify(CUERPO_VALIDO),
+      });
+
+      expect(status).toBe(400);
+      expect(Object.keys(body)).toEqual(['monto']);
+      expect(registro.clienteActualizado).toBeUndefined();
+    });
+
     it('nombra la FK correcta cuando el elemento no existe', async () => {
       const { status, body } = await pedir('/servicios/', {
         method: 'POST',

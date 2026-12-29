@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   Put,
   Query,
@@ -21,6 +20,7 @@ import {
   BulkActionDto,
   comoAdjunto,
   CSV_CONTENT_TYPE,
+  IdPipe,
   nombreConFecha,
   paginated,
   Pagination,
@@ -104,7 +104,7 @@ export class ClientesController {
   }
 
   @Get(':id')
-  obtener(@Param('id', ParseIntPipe) id: number) {
+  obtener(@Param('id', IdPipe) id: number) {
     return this.clientes.obtener(id);
   }
 
@@ -119,14 +119,14 @@ export class ClientesController {
   @Put(':id')
   // Devuelve el objeto completo actualizado: el frontend lo reasigna al DTO
   // (`self.cliente = ClientDetailDTO(**data)`), no solo lee el status.
-  actualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: ClienteWriteDto) {
+  actualizar(@Param('id', IdPipe) id: number, @Body() dto: ClienteWriteDto) {
     return this.clientes.actualizar(id, dto);
   }
 
   @Roles('admin')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  eliminar(@Param('id', ParseIntPipe) id: number): Promise<void> {
+  eliminar(@Param('id', IdPipe) id: number): Promise<void> {
     return this.clientes.eliminar(id);
   }
 }

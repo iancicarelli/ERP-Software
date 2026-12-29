@@ -59,10 +59,30 @@ export interface ColumnaCsv<T> {
 export function celdaCsv(valor: unknown): string {
   if (valor === null || valor === undefined) return '';
 
-  const texto = String(valor);
+  const texto = sinFormula(String(valor));
   if (!/[";\r\n,]/.test(texto)) return texto;
 
   return `"${texto.replace(/"/g, '""')}"`;
+}
+
+/** Con esto empieza lo que Excel interpreta como fórmula. */
+const INICIO_DE_FORMULA = /^[=+\-@\t\r]/;
+
+/** `-1500`, `-36.8261`, y también coordenadas: `-36.82,-73.05`. */
+const NUMERO = /^[+-]?\d[\d.]*(, ?[+-]?\d[\d.]*)*$/;
+
+/** `+56 9 1234 5678`: después del `+`, solo dígitos y separadores. */
+const TELEFONO = /^\+[\d (][\d ().-]*$/;
+
+/**
+ * Un cliente llamado `=HYPERLINK(…)` se ejecutaría al abrir la planilla. El
+ * apóstrofo le dice a Excel que la celda es texto. Los números negativos y los
+ * teléfonos empiezan igual pero no son fórmulas: salen intactos.
+ */
+function sinFormula(texto: string): string {
+  if (!INICIO_DE_FORMULA.test(texto)) return texto;
+  if (NUMERO.test(texto) || TELEFONO.test(texto)) return texto;
+  return `'${texto}`;
 }
 
 export function lineaCsv(valores: unknown[]): string {

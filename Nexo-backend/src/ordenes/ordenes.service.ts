@@ -4,12 +4,14 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 
 import {
+  aFecha,
   csvComoStream,
   FilterEngine,
   lotesOrdenados,
   nombreDelConstraint,
   PaginationParams,
   RawQuery,
+  vacioANull,
   variantesDeRut,
 } from '../common';
 import { AuthenticatedUser } from '../auth';
@@ -228,6 +230,15 @@ export class OrdenesService {
     }
   }
 
+  /** DELETE → 204. Las notas se van con la orden (`onDelete: Cascade`). */
+  async eliminar(id: number): Promise<void> {
+    try {
+      await this.prisma.ordenTrabajo.delete({ where: { id } });
+    } catch (error) {
+      throw traducirErrorDePrisma(error);
+    }
+  }
+
   /**
    * ──────────────────────────────────────────────────────────────────────────
    * D9 — de dónde sale `cliente_id`
@@ -361,19 +372,6 @@ function aDatosPrisma(dto: OrdenWriteDto): Prisma.OrdenTrabajoUncheckedCreateInp
     fecha_programado: aFecha(dto.fecha_programado),
     fecha_instalado: aFecha(dto.fecha_instalado),
   };
-}
-
-/** `""` → `null`: el frontend manda cadena vacía en todo opcional sin completar. */
-function vacioANull(valor: string | null | undefined): string | null | undefined {
-  if (valor === undefined || valor === null) return valor;
-  const limpio = valor.trim();
-  return limpio === '' ? null : limpio;
-}
-
-function aFecha(valor: string | null | undefined): Date | null | undefined {
-  if (valor === undefined) return undefined;
-  if (valor === null || valor === '') return null;
-  return new Date(valor);
 }
 
 /**

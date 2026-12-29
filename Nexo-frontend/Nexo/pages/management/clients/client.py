@@ -120,7 +120,7 @@ def render_actions(cliente: ClientDTO) -> rx.Component:
                 ClientDetailState.load_cliente_by_id(cliente.id),
                 DirectionTableState.load_directions_for_client(cliente.id),
                 ClientTableServiceState.load_services_for_client(cliente.id),
-                ClientTableOrderState.load_orders_for_client(cliente.rut),
+                ClientTableOrderState.load_orders_for_client(cliente.id),
                 rx.redirect("/client/detail"),
             ],
             variant="ghost",

@@ -35,27 +35,27 @@ class PaymentTableState(FilterableTableState):
 
     async def handle_key_down(self, key: str):
         if key == "Enter":
-            await self.trigger_search()
+            return await self.trigger_search()
 
     async def clear_all_filters(self):
         self.active_filter_keys = []
         self.filter_values = {}
         self.filters_cache = {}
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def load_page(self):
-        await self._perform_load()
+        return await self._perform_load()
 
     async def trigger_search(self, *args):
         self.filters_cache = self.filter_values
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     async def remove_filter(self, field: str):
         if field in self.active_filter_keys:
             self.active_filter_keys.remove(field)
-        await self.set_filter_value(field, None, reload_table=True)
+        return await self.set_filter_value(field, None, reload_table=True)
 
     async def set_filter_value(self, field: str, value: Any, reload_table: bool = True):
         normalized = self._normalize_value(field, value)
@@ -71,7 +71,7 @@ class PaymentTableState(FilterableTableState):
         if should_reload:
             self.filters_cache = new_values
             self.page = 1
-            await self._perform_load()
+            return await self._perform_load()
 
     @rx.var
     def payment_filters_list(self) -> List[Dict[str, Any]]:
@@ -94,21 +94,21 @@ class PaymentTableState(FilterableTableState):
     async def next_page(self):
         if self._has_more:
             self.page += 1
-            await self._perform_load()
+            return await self._perform_load()
 
     async def prev_page(self):
         if self.page > 1:
             self.page -= 1
-            await self._perform_load()
+            return await self._perform_load()
 
     async def go_to_page(self, page: int):
         if page == self.page: return
         self.page = page
-        await self._perform_load()
+        return await self._perform_load()
 
     async def reset_and_reload(self):
         self.page = 1
-        await self._perform_load()
+        return await self._perform_load()
 
     def set_items(self, items: list[PaymentDTO]):
         self.payments = items
@@ -137,10 +137,13 @@ class PaymentTableState(FilterableTableState):
         """
         yield PaymentActionsState.set_loading_all_ids(True)
         try:
-            params = await self.get_filters()
+            params = await self._get_filters()
             params["format"] = "json"
             url = f"{API_BASE_URL}/pagos/all-ids/"
             response = await self.fetch_with_auth(url=url, method="GET", params=params)
+            if response is not None and response.status_code == 401:
+                yield self.logout()
+                return
             if response is None or response.status_code != 200:
                 return
             data = response.json()

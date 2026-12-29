@@ -5,7 +5,7 @@ import os
 # Si no está definida, se usa un backend local por defecto para poder levantar
 # el frontend de forma aislada durante el desarrollo, sin depender del backend
 # antiguo. El contrato de endpoints/entidades esperado está documentado en el
-# esquema de BD del nuevo backend (Nexo-backend/DATABASE_SCHEMA.md, git-ignored).
+# esquema de BD del nuevo backend (docs/tecnica/base-de-datos.md, fuera de git).
 DEFAULT_API_BASE_URL = "http://localhost:8000/api"
 
 API_BASE_URL = os.getenv("API_BASE_URL") or DEFAULT_API_BASE_URL

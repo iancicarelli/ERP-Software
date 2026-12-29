@@ -18,7 +18,7 @@ class ClientTableServiceState(BaseTableState):
     def clear_items(self):
         self.servicios = []
 
-    async def get_filters(self) -> Dict[str, Any]:
+    async def _get_filters(self) -> Dict[str, Any]:
         if self.current_client_id:
             return {"cliente_id": self.current_client_id}
         return {}
@@ -27,7 +27,7 @@ class ClientTableServiceState(BaseTableState):
         self.current_client_id = client_id
         self.page = 1
         self.invalidate_cache()  
-        await self._perform_load()
+        return await self._perform_load()
 
     def transform_item(self, item: dict) -> ClientTableServiceDTO:
         data = {

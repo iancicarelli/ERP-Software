@@ -129,7 +129,10 @@ class OrderDetailState(GenericDetailState):
         self._update_value(field, value)
 
     async def load_order_by_id(self, order_id: int):
-        await self._load_by_id(order_id)
+        salida = await self._load_by_id(order_id)
+        if salida is not None:
+            yield salida
+            return
         from ...states.work_orders.order_notas_state import OrderNotasState
         yield OrderNotasState.load_notas_for_current_order(order_id)
 
@@ -162,9 +165,6 @@ class OrderDetailState(GenericDetailState):
                 return
             if not self.orden.apellido1 or not self.orden.apellido1.strip():
                 yield rx.toast.warning("Debe ingresar el apellido paterno")
-                return
-            if not self.orden.apellido2 or not self.orden.apellido2.strip():
-                yield rx.toast.warning("Debe ingresar el apellido materno")
                 return
 
             zona_val = self.orden.zona_id or self.orden.zona

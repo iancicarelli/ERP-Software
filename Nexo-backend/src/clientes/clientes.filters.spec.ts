@@ -129,6 +129,46 @@ describe('CLIENTE_FILTERS', () => {
     ]);
   });
 
+  describe('el RUT se encuentra con y sin puntos', () => {
+    /** Aplica las condiciones `contains` a un RUT, como haría el ILIKE. */
+    const encuentra = (query: Record<string, string>, rut: string): boolean => {
+      const [clausula] = clausulas(query);
+      const opciones = (clausula.OR ?? [clausula]) as {
+        rut?: { contains: string };
+      }[];
+      return opciones.some(
+        (o) => o.rut && rut.toLowerCase().includes(o.rut.contains.toLowerCase()),
+      );
+    };
+
+    it.each([
+      '16.204.579-2',
+      '16204579-2',
+      '162045792',
+      '16204579',
+      '1620',
+      '204579',
+      '4579-2',
+      '16.204',
+    ])('buscando "%s"', (texto) => {
+      expect(encuentra({ rut: texto }, '16.204.579-2')).toBe(true);
+      expect(encuentra({ search: texto }, '16.204.579-2')).toBe(true);
+    });
+
+    it('con el dígito verificador K en minúscula y sin guion', () => {
+      expect(encuentra({ rut: '19553118k' }, '19.553.118-K')).toBe(true);
+    });
+
+    it('con un cero adelante', () => {
+      expect(encuentra({ rut: '08.291.711-K' }, '8.291.711-K')).toBe(true);
+    });
+
+    it('no trae otros RUT', () => {
+      expect(encuentra({ rut: '16204579-2' }, '16.204.580-6')).toBe(false);
+      expect(encuentra({ search: '16204579-2' }, '6.204.579-2')).toBe(false);
+    });
+  });
+
   it('las causas y elementos llegan como NOMBRE, no como id', () => {
     // El `rx.select` del filtro se puebla con etiquetas (`CAUSAS_BAJA`,
     // `ELEMENTOS`), así que el filtro tiene que ir contra el texto.

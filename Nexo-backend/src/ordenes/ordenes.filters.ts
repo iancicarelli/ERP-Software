@@ -19,9 +19,15 @@ export const ORDEN_FILTERS: FilterMap = {
   // ── Texto libre ───────────────────────────────────────────────────────────
   // Busca sobre el SNAPSHOT de la orden, no sobre el cliente relacionado (D9):
   // una orden con `cliente_id` en null igual tiene que aparecer.
-  search: { type: 'search', fields: ['nombre1', 'apellido1', 'apellido2', 'rut'] },
-  rut: { type: 'icontains', field: 'rut' },
+  search: {
+    type: 'search',
+    fields: ['nombre1', 'apellido1', 'apellido2'],
+    rutFields: ['rut'],
+  },
+  rut: { type: 'rut', field: 'rut' },
   id: { type: 'exact', field: 'id', cast: 'int' },
+  // No sale del config: lo manda la ficha del cliente para su tabla de órdenes.
+  cliente_id: { type: 'exact', field: 'cliente_id', cast: 'int' },
 
   // ── Fechas ────────────────────────────────────────────────────────────────
   // Las cinco son `daterange`: cada una consume `<key>_after` y `<key>_before`,

@@ -97,7 +97,12 @@ describe('TRANSFERENCIA_FILTERS', () => {
       // `cliente.rut` dejaría fuera las no conciliadas, que son las que se
       // buscan por RUT en esa pantalla.
       expect(clausulas({ cliente_rut: '19.553' })).toEqual([
-        { rut_transferencia: { contains: '19.553', mode: 'insensitive' } },
+        {
+          OR: [
+            { rut_transferencia: { contains: '19.553', mode: 'insensitive' } },
+            { rut_transferencia: { contains: '19553', mode: 'insensitive' } },
+          ],
+        },
       ]);
     });
   });

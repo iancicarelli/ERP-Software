@@ -5,13 +5,12 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
 } from '@nestjs/common';
 
 import { AuthenticatedUser, CurrentUser, Roles, SinDemo } from '../auth';
-import { paginated, Pagination, PaginationParams } from '../common';
+import { IdPipe, paginated, Pagination, PaginationParams } from '../common';
 import { PasswordDto, UsuarioCreateDto, UsuarioUpdateDto } from './dto/usuario.dto';
 import { UsuariosService } from './usuarios.service';
 
@@ -40,7 +39,7 @@ export class UsuariosController {
 
   @Patch(':id')
   actualizar(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', IdPipe) id: number,
     @Body() dto: UsuarioUpdateDto,
     @CurrentUser() actual: AuthenticatedUser,
   ) {
@@ -50,7 +49,7 @@ export class UsuariosController {
   @Post(':id/password')
   @HttpCode(HttpStatus.NO_CONTENT)
   cambiarPassword(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', IdPipe) id: number,
     @Body() dto: PasswordDto,
     @CurrentUser() actual: AuthenticatedUser,
   ): Promise<void> {

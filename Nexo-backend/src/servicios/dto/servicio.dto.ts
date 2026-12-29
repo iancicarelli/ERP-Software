@@ -1,4 +1,6 @@
-import { IsBoolean, IsInt, IsOptional, Min } from 'class-validator';
+import { IsBoolean, IsOptional, Min } from 'class-validator';
+
+import { IsEntero } from '../../common';
 
 /**
  * ============================================================================
@@ -25,11 +27,11 @@ export class ServicioWriteDto {
    * FK obligatoria. El frontend valida `cliente != 0` antes de mandar
    * (`add_entity`), así que un 0 acá es un cliente sin resolver, no un id.
    */
-  @IsInt({ message: 'Este campo debe ser un número entero.' })
+  @IsEntero({ message: 'Este campo debe ser un número entero.' })
   @Min(1, { message: 'Debe seleccionar un cliente.' })
   cliente: number;
 
-  @IsInt({ message: 'Este campo debe ser un número entero.' })
+  @IsEntero({ message: 'Este campo debe ser un número entero.' })
   @Min(1, { message: 'Debe seleccionar un elemento.' })
   elemento: number;
 
@@ -40,7 +42,7 @@ export class ServicioWriteDto {
    * venga después no tiene por qué inventar una.
    */
   @IsOptional()
-  @IsInt({ message: 'Este campo debe ser un número entero.' })
+  @IsEntero({ message: 'Este campo debe ser un número entero.' })
   @Min(0, { message: 'Dirección inválida.' })
   direccion?: number;
 
@@ -54,7 +56,7 @@ export class ServicioWriteDto {
    * traducir, que el filtro global reporta como 500 en vez de 400.
    */
   @IsOptional()
-  @IsInt({ message: 'Este campo debe ser un número entero.' })
+  @IsEntero({ message: 'Este campo debe ser un número entero.' })
   @Min(1, { message: 'La cantidad debe ser mayor a cero.' })
   cantidad?: number;
 
@@ -63,7 +65,7 @@ export class ServicioWriteDto {
    * `true`; ver `resolverMonto()` en el servicio.
    */
   @IsOptional()
-  @IsInt({ message: 'Este campo debe ser un número entero.' })
+  @IsEntero({ message: 'Este campo debe ser un número entero.' })
   @Min(0, { message: 'El monto no puede ser negativo.' })
   monto?: number;
 

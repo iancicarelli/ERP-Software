@@ -108,6 +108,7 @@ class GenericDetailState(APIState):
         setattr(self, entity_name, entity)
 
     async def _load_by_id(self, entity_id: Any):
+        """Con un 401 devuelve la redirección a /login: hay que retornarla."""
         self.loading = True
         self.error = None
         entity_name = self.get_entity_name()

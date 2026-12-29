@@ -57,6 +57,7 @@ const ESPERADO: Record<string, string> = {
   'POST ordenes': EDITAN,
   'PUT ordenes/:id': EDITAN,
   'PATCH ordenes/:id': 'admin tecnico vendedor',
+  'DELETE ordenes/:id': ADMIN,
   'POST ordenes/bulk-action': TODOS,
   'POST ordenes/bulk-action exportar_ordenes_csv': FINANZAS,
   'GET notas-ordenes': TODOS,

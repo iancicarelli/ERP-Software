@@ -6,6 +6,7 @@ from ...components.tables.table import generic_table, get_auto_columns
 from ...components.navigation.back_button import back_button
 from ...components.tables.add_remove_columns import column_selector
 from ...components.buttons.add_button import add_button
+from ...components.buttons.delete_order_button import delete_order_button
 from ...components.tables.pagination import paginacion
 from ...components.filters.order_filter_ui import order_filter_menu, order_filter_input_list, order_search_bar
 # DTO
@@ -219,6 +220,8 @@ def render_row(orden: OrderDTO) -> list[rx.Component]:
                 color_scheme="blue",
                 size="2",
             ),
+            delete_order_button(OrderTableState, orden.id),
+            spacing="3",
             justify="center", align="center",
         ),
     )

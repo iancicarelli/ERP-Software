@@ -1,5 +1,6 @@
 import { Global, INestApplication, Logger, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { Prisma } from '@prisma/client';
 
 import { configureDrfLayer } from '../common/drf-layer';
 import { PrismaService } from '../prisma/prisma.service';
@@ -309,6 +310,81 @@ describe('Clientes sobre HTTP', () => {
       expect(body.id).toBe(42);
     });
 
+    describe('RUT', () => {
+      const conRut = (rut: string, metodo = 'POST', path = '/clientes/') =>
+        pedir(path, { method: metodo, body: JSON.stringify({ ...CUERPO_VALIDO, rut }) });
+
+      it.each([
+        '1.234.567-8',
+        '1234567-8',
+        '12345678',
+        ' 1.234.567 - 8 ',
+        '01.234.567-8',
+      ])('"%s" se guarda con puntos y guion', async (rut) => {
+        const { status } = await conRut(rut);
+
+        expect(status).toBe(201);
+        expect(registro.create?.data?.rut).toBe('1.234.567-8');
+      });
+
+      it('el dígito verificador va en mayúscula', async () => {
+        await conRut('19553118-k');
+        expect(registro.create?.data?.rut).toBe('19.553.118-K');
+      });
+
+      it('al editar también se normaliza', async () => {
+        await conRut('16204579-2', 'PUT', '/clientes/42/');
+        expect(registro.update?.data?.rut).toBe('16.204.579-2');
+      });
+
+      it('no rechaza un dígito verificador inválido', async () => {
+        const { status } = await conRut('16.204.579-9');
+        expect(status).toBe(201);
+      });
+
+      it.each(['   ', '1234567890123456-7'])('"%s" → 400 en `rut`', async (rut) => {
+        const { status, body } = await conRut(rut);
+
+        expect(status).toBe(400);
+        expect(Object.keys(body)).toEqual(['rut']);
+      });
+
+      it('duplicado → 400 en el campo `rut`', async () => {
+        const crear = jest
+          .spyOn(prismaFalso.cliente, 'create')
+          .mockRejectedValueOnce(
+            new Prisma.PrismaClientKnownRequestError('Unique constraint', {
+              code: 'P2002',
+              clientVersion: 'test',
+              meta: { target: ['rut'] },
+            }),
+          );
+
+        const { status, body } = await conRut('16204579-2');
+
+        expect(status).toBe(400);
+        expect(Object.keys(body)).toEqual(['rut']);
+        crear.mockRestore();
+      });
+    });
+
+    it.each(['2026-02-31', '2026-13-45', '2026-W01', 'ayer'])(
+      'la fecha inexistente %s → 400 por campo',
+      async (mala) => {
+        const { status, body } = await pedir('/clientes/', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...CUERPO_VALIDO,
+            moroso_desde: mala,
+            fecha_de_baja: mala,
+          }),
+        });
+
+        expect(status).toBe(400);
+        expect(Object.keys(body).sort()).toEqual(['fecha_de_baja', 'moroso_desde']);
+      },
+    );
+
     it('convierte "" en null en los opcionales', async () => {
       await pedir('/clientes/', {
         method: 'POST',
@@ -391,6 +467,60 @@ describe('Clientes sobre HTTP', () => {
 
       expect(status).toBe(400);
       expect(Object.keys(body)).toEqual(['deuda']);
+    });
+
+    it.each(['nombre1', 'apellido1'])('**400** si `%s` trae solo espacios', async (campo) => {
+      for (const [path, method] of [['/clientes/', 'POST'], ['/clientes/42/', 'PUT']]) {
+        const { status, body } = await pedir(path, {
+          method,
+          body: JSON.stringify({ ...CUERPO_VALIDO, [campo]: '   ' }),
+        });
+
+        expect(status).toBe(400);
+        expect(body).toEqual({ [campo]: ['Este campo es obligatorio.'] });
+      }
+    });
+
+    it('guarda nombre y apellido sin espacios a los lados', async () => {
+      await pedir('/clientes/', {
+        method: 'POST',
+        body: JSON.stringify({ ...CUERPO_VALIDO, nombre1: ' Ana ', apellido1: ' Soto ' }),
+      });
+
+      expect(registro.create?.data).toMatchObject({ nombre1: 'Ana', apellido1: 'Soto' });
+    });
+
+    it('acepta `null` en los textos opcionales', async () => {
+      // Un cliente sin apellido materno sale de la API con `null`, y lo que sale
+      // tiene que poder volver a entrar.
+      const { status } = await pedir('/clientes/', {
+        method: 'POST',
+        body: JSON.stringify({ ...CUERPO_VALIDO, nombre2: null, apellido2: null, email: null }),
+      });
+
+      expect(status).toBe(201);
+      expect(registro.create?.data).toMatchObject({ nombre2: null, apellido2: null, email: null });
+    });
+
+    it('**400** si la deuda es negativa', async () => {
+      const { status, body } = await pedir('/clientes/', {
+        method: 'POST',
+        body: JSON.stringify({ ...CUERPO_VALIDO, deuda: -1 }),
+      });
+
+      expect(status).toBe(400);
+      expect(body).toEqual({ deuda: ['La deuda no puede ser negativa.'] });
+    });
+
+    it('un id de ruta fuera del rango de la base → 404', async () => {
+      for (const method of ['GET', 'PUT', 'DELETE']) {
+        const { status, body } = await pedir('/clientes/10000000000000000000000000/', {
+          method,
+          ...(method === 'PUT' ? { body: JSON.stringify(CUERPO_VALIDO) } : {}),
+        });
+        expect(status).toBe(404);
+        expect(body).toEqual({ detail: 'No encontrado.' });
+      }
     });
 
     it('un monto entero escrito como float (0.0) se acepta', async () => {

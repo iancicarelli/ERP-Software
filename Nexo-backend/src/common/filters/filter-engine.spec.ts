@@ -561,3 +561,52 @@ describe('FilterEngine — params camelCase de pagos', () => {
     ]);
   });
 });
+
+/**
+ * Un entero que no entra en la columna no puede coincidir con ninguna fila. Ni
+ * un 500 (es lo que contestaba Postgres) ni descartar el filtro: eso devolvería
+ * la tabla entera a quien buscó un id puntual.
+ */
+describe('enteros fuera del rango de la columna', () => {
+  const engine = new FilterEngine({
+    id: { type: 'exact', field: 'id', cast: 'int' },
+    anio: { type: 'exact', field: 'fiscal_year', cast: 'smallint' },
+    monto: { type: 'numrange', field: 'monto' },
+    servicios: { type: 'countrange', relation: { table: 'servicios', groupBy: 'cliente_id' } },
+  });
+  const clausulas = (query: Record<string, unknown>) =>
+    (engine.build(query as never).where as { AND?: unknown[] }).AND;
+
+  it.each(['2147483648', '-2147483649', '99999999999999999999999'])('id=%s no trae nada', (id) => {
+    expect(clausulas({ id })).toEqual([{ id: { in: [] } }]);
+  });
+
+  it('entre varios ids se queda con los posibles', () => {
+    expect(clausulas({ id: ['7', '99999999999'] })).toEqual([{ id: { in: [7] } }]);
+  });
+
+  it('una columna SmallInt tiene su propio tope', () => {
+    expect(clausulas({ anio: '32767' })).toEqual([{ fiscal_year: 32767 }]);
+    expect(clausulas({ anio: '32768' })).toEqual([{ fiscal_year: { in: [] } }]);
+  });
+
+  it('en un rango: el valor exacto y el mínimo imposible no traen nada', () => {
+    expect(clausulas({ monto: '99999999999' })).toEqual([{ monto: { in: [] } }]);
+    expect(clausulas({ monto_min: '99999999999' })).toEqual([{ monto: { in: [] } }]);
+    expect(clausulas({ monto_max: '-99999999999' })).toEqual([{ monto: { in: [] } }]);
+  });
+
+  it('en un rango: un tope por encima de todo no restringe', () => {
+    expect(clausulas({ monto_max: '99999999999' })).toBeUndefined();
+    expect(clausulas({ monto_min: '-99999999999' })).toBeUndefined();
+  });
+
+  it('los conteos se recortan a un número que Postgres acepta', () => {
+    const { counts } = engine.build({ servicios_min: '99999999999999999999999' });
+    expect(counts[0].min).toBe(2_147_483_647);
+  });
+
+  it('lo que no es un entero se sigue descartando', () => {
+    expect(clausulas({ id: 'abc' })).toBeUndefined();
+  });
+});

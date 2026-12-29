@@ -7,6 +7,7 @@ from ...config.settings import API_BASE_URL
 from ...states.relations.dropdown_state import DropdownState
 from ...states.cache.cache_signal_state import CacheSignalState
 from ...states.clients.client_detail_state import ClientDetailState
+from ...utils.nombres import CAMPOS_NOMBRE_LARGO, nombre_completo
 
 API_URL = f"{API_BASE_URL}/direcciones/"
 
@@ -48,7 +49,7 @@ class DirectionDetailState(GenericDetailState):
     def check_or_init_direction(self):
         if self.direccion is None or self.direccion.cliente == 0:
             self.direccion = None
-            return rx.redirect("/clients")
+            return rx.redirect("/client")
 
     async def init_direction_with_client(self, cliente_id: str):
         if not cliente_id:
@@ -77,13 +78,7 @@ class DirectionDetailState(GenericDetailState):
             if response.status_code == 200:
                 cliente_data = response.json()
 
-                nombre1 = cliente_data.get("nombre1", "")
-                nombre2 = cliente_data.get("nombre2", "")
-                apellido1 = cliente_data.get("apellido1", "")
-                apellido2 = cliente_data.get("apellido2", "")
-                nombres = f"{nombre1} {nombre2}".strip()
-                apellidos = f"{apellido1} {apellido2}".strip()
-                cliente_str = f"{nombres} {apellidos}".strip()
+                cliente_str = nombre_completo(cliente_data, CAMPOS_NOMBRE_LARGO)
 
                 default_data = {
                     "id": 0,

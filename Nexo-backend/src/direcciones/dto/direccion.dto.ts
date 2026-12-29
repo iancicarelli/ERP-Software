@@ -1,12 +1,13 @@
 import {
   IsBoolean,
-  IsInt,
   IsNotEmpty,
   IsOptional,
   IsPositive,
   IsString,
   MaxLength,
 } from 'class-validator';
+
+import { IsEntero } from '../../common';
 
 /**
  * Cuerpo de `POST /api/direcciones/` y `PUT /api/direcciones/{id}/`.
@@ -24,12 +25,12 @@ export class DireccionWriteDto {
   @IsNotEmpty({ message: 'Este campo es obligatorio.' })
   direccion: string;
 
-  @IsInt({ message: 'Debe ser el ID de un cliente.' })
+  @IsEntero({ message: 'Debe ser el ID de un cliente.' })
   @IsPositive({ message: 'Debe ser el ID de un cliente.' })
   cliente: number;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser el ID de un sector.' })
+  @IsEntero({ message: 'Debe ser el ID de un sector.' })
   @IsPositive({ message: 'Debe seleccionar un sector.' })
   sector?: number;
 
@@ -42,7 +43,7 @@ export class DireccionWriteDto {
   principal?: boolean;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   contrato?: number;
 
   @IsOptional()
@@ -56,6 +57,6 @@ export class DireccionWriteDto {
   coordenadas?: string;
 
   @IsOptional()
-  @IsInt({ message: 'Debe ser un número entero.' })
+  @IsEntero({ message: 'Debe ser un número entero.' })
   monto?: number;
 }
