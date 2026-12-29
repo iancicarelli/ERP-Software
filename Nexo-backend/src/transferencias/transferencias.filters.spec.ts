@@ -5,7 +5,7 @@ import { TRANSFERENCIA_FILTERS } from './transferencias.filters';
  * ============================================================================
  * El mapa de filtros de transferencias contra el motor real — Fase 8
  * ----------------------------------------------------------------------------
- * FUENTE: `config/transfer/transfer_filter_config.py` y el `get_filters()`
+ * FUENTE: `config/transfer/transfer_filter_config.py` y el `_get_filters()`
  * propio de `TransferTableState`, que es la única table state del sistema que
  * lo sobrescribe — y por eso lo que viaja por el cable no siempre es lo que el
  * config sugiere. Ver el bloque de `estado`.
@@ -56,7 +56,7 @@ describe('TRANSFERENCIA_FILTERS', () => {
   describe('`estado` y `estado__not` — el config miente sobre el tipo', () => {
     it('filtran por el string "Ok", no por un booleano', () => {
       // El config los declara `type: "boolean"`, pero
-      // `TransferTableState.get_filters()` los intercepta y manda "Ok". Si el
+      // `TransferTableState._get_filters()` los intercepta y manda "Ok". Si el
       // mapa los declarara `boolean`, el engine castearía "Ok" a undefined y
       // los dos filtros quedarían mudos.
       expect(clausulas({ estado: 'Ok' })).toEqual([{ estado: 'Ok' }]);

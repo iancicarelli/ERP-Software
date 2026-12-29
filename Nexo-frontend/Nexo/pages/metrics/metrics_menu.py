@@ -61,7 +61,7 @@ def metrics_menu_content() -> rx.Component:
 
 @rx.page(
     route="/metrics",
-    title="Metricas",
+    title="Métricas",
     on_load=AuthState.verify_token
     )
 def metrics_menu() -> rx.Component:

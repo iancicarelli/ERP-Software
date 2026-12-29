@@ -1,11 +1,13 @@
 import { Global, INestApplication, Logger, Module, NestMiddleware } from '@nestjs/common';
 import { MiddlewareConsumer, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 
 import { Prisma } from '@prisma/client';
 
 import { configureDrfLayer } from '../common/drf-layer';
+import { calcularPeriodos } from '../dashboard/dashboard.periodos';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrdenesModule } from './ordenes.module';
 
@@ -105,12 +107,17 @@ const NOTA_FILA = {
   orden_trabajo: { id: 6329, rut: '16.204.579-2', nombre1: 'Juan', apellido1: 'Huentelicán' },
 };
 
+const RELOJES = [
+  'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'setImmediate', 'clearImmediate',
+  'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout',
+] as NonNullable<FakeTimersConfig['doNotFake']>;
+
 interface Registro {
   ordenCount?: { where?: unknown };
   ordenFindMany?: { where?: unknown; select?: unknown; orderBy?: unknown };
   ordenCreate?: { data?: Record<string, unknown> };
   ordenUpdate?: { where?: unknown; data?: Record<string, unknown> };
-  clienteFindFirst?: { where?: unknown };
+  clienteFindMany?: { where?: unknown };
   ordenDelete?: { where?: unknown };
   ordenFindUnique?: { where?: unknown };
   notaFindMany?: { where?: unknown };
@@ -120,7 +127,7 @@ interface Registro {
 const registro: Registro = {};
 
 /** Se cambia por test para simular "el RUT no existe en clientes". */
-let clienteEncontrado: { id: number } | null = { id: CLIENTE_EXISTENTE.id };
+let clienteEncontrado: { id: number; rut: string } | null = CLIENTE_EXISTENTE;
 
 const prismaFalso = {
   ordenTrabajo: {
@@ -156,9 +163,9 @@ const prismaFalso = {
     },
   },
   cliente: {
-    findFirst: (args: { where?: unknown }) => {
-      registro.clienteFindFirst = args;
-      return Promise.resolve(clienteEncontrado);
+    findMany: (args: { where?: unknown }) => {
+      registro.clienteFindMany = args;
+      return Promise.resolve(clienteEncontrado ? [clienteEncontrado] : []);
     },
   },
   notaOrden: {
@@ -198,8 +205,8 @@ class UsuarioFalsoMiddleware implements NestMiddleware {
 
 @Global()
 @Module({
-  providers: [{ provide: PrismaService, useValue: prismaFalso }],
-  exports: [PrismaService],
+  providers: [{ provide: PrismaService, useValue: prismaFalso }, ConfigService],
+  exports: [PrismaService, ConfigService],
 })
 class PrismaFalsoModule {}
 
@@ -234,7 +241,7 @@ describe('Órdenes sobre HTTP', () => {
     for (const clave of Object.keys(registro)) {
       delete registro[clave as keyof Registro];
     }
-    clienteEncontrado = { id: CLIENTE_EXISTENTE.id };
+    clienteEncontrado = CLIENTE_EXISTENTE;
   });
 
   const pedir = async (
@@ -404,7 +411,7 @@ describe('Órdenes sobre HTTP', () => {
         });
 
         // Un `IN` sobre la columna con índice único, no un replace() por fila.
-        expect(registro.clienteFindFirst?.where).toEqual({
+        expect(registro.clienteFindMany?.where).toEqual({
           rut: { in: ['16204579-2', '16.204.579-2'] },
         });
       });
@@ -416,6 +423,20 @@ describe('Órdenes sobre HTTP', () => {
         });
 
         expect(registro.ordenCreate?.data).toMatchObject({ cliente_id: 42 });
+      });
+
+      it('un documento que no es RUT se vincula aunque tenga espacios', async () => {
+        clienteEncontrado = { id: 9, rut: 'PASAPORTE X9' };
+
+        await pedir('/ordenes/', {
+          method: 'POST',
+          body: JSON.stringify({ ...CUERPO_VALIDO, rut: 'Pasaporte X9' }),
+        });
+
+        expect(registro.clienteFindMany?.where).toEqual({
+          rut: { in: expect.arrayContaining(['PASAPORTE X9']) as unknown },
+        });
+        expect(registro.ordenCreate?.data).toMatchObject({ cliente_id: 9 });
       });
 
       it('un RUT desconocido deja `cliente_id` en null y NO falla', async () => {
@@ -508,8 +529,19 @@ describe('Órdenes sobre HTTP', () => {
 
       // Si el vínculo quedara fijo desde el alta, corregir el RUT dejaría la
       // orden colgando del cliente equivocado.
-      expect(registro.clienteFindFirst).toBeDefined();
+      expect(registro.clienteFindMany).toBeDefined();
       expect(registro.ordenUpdate?.data).toMatchObject({ cliente_id: 42 });
+    });
+
+    it('lo que no se manda no se toca: la ficha omite las fechas sin cambios', async () => {
+      const { status } = await pedir('/ordenes/6329/', {
+        method: 'PUT',
+        body: JSON.stringify(CUERPO_VALIDO),
+      });
+
+      expect(status).toBe(200);
+      expect(registro.ordenUpdate?.data?.fecha_instalado).toBeUndefined();
+      expect(registro.ordenUpdate?.data?.kobo_submission_time).toBeUndefined();
     });
 
     it('id inexistente → 404', async () => {
@@ -766,6 +798,32 @@ describe('Órdenes sobre HTTP', () => {
       expect(contar).toHaveBeenCalledWith({ where: { id: 1, ...PROPIAS } });
       expect(registro.notaCreate).toBeUndefined();
       contar.mockRestore();
+    });
+  });
+
+  describe('el día de alta es el de Chile, no el de UTC', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it.each([
+      ['invierno (UTC-4)', '2026-07-16T02:00:00.000Z', '2026-07-15'],
+      ['verano (UTC-3)', '2026-01-16T01:00:00.000Z', '2026-01-15'],
+      ['fin de mes', '2026-08-01T02:00:00.000Z', '2026-07-31'],
+    ])('a las 22:00 en %s', async (_caso, ahora, dia) => {
+      // Solo `Date`: con los temporizadores falsos, el HTTP no avanza.
+      jest.useFakeTimers({ now: new Date(ahora), doNotFake: RELOJES });
+
+      await pedir('/ordenes/', { method: 'POST', body: JSON.stringify(CUERPO_VALIDO) });
+
+      expect(registro.ordenCreate?.data?.fecha_ingreso).toEqual(new Date(`${dia}T00:00:00.000Z`));
+      // El dashboard cuenta esa misma alta como de hoy.
+      expect(calcularPeriodos(undefined, new Date(ahora)).hoy.desde).toBe(dia);
+    });
+
+    it('editar no cambia el día', async () => {
+      await pedir('/ordenes/6329/', { method: 'PUT', body: JSON.stringify(CUERPO_VALIDO) });
+
+      expect(registro.ordenUpdate?.data).toBeDefined();
+      expect(registro.ordenUpdate?.data).not.toHaveProperty('fecha_ingreso');
     });
   });
 });

@@ -77,6 +77,9 @@ export function fragmentosDeRut(valor: string): string[] {
  * Las formas en que el mismo RUT puede estar escrito en `clientes.rut`:
  * `"16204579-2"` y `"16.204.579-2"`, con el dígito verificador en mayúscula.
  *
+ * De lo que no tiene forma de RUT, el valor que guarda `normalizarRut()` primero y
+ * después el texto sin puntos ni espacios.
+ *
  * No se inventan más variantes: alcanza con las dos que produce el frontend
  * (el formulario de cliente acepta las dos) y ambas entran por el índice único.
  * Un `replace()` en SQL sobre cada fila haría un seq scan de toda la tabla.
@@ -88,8 +91,10 @@ export function variantesDeRut(rut: string): string[] {
     return [`${cuerpo}-${dv}`, `${conPuntos(cuerpo)}-${dv}`];
   }
 
+  // Pasaportes y similares: `normalizarRut()` les deja los espacios y los puntos.
   const limpio = rut.replace(/[.\s]/g, '').toUpperCase();
-  return limpio === '' || limpio === '-' ? [] : [limpio];
+  if (limpio === '' || limpio === '-') return [];
+  return [...new Set([normalizarRut(rut), limpio])];
 }
 
 /**
@@ -117,9 +122,12 @@ export async function mapaDeClientesPorRut(
   const mapa = new Map<string, number>();
   if (candidatos.size === 0) return mapa;
 
-  for (const cliente of await buscar([...candidatos])) {
+  const clientes = await buscar([...candidatos]);
+  for (const cliente of clientes) {
     for (const variante of variantesDeRut(cliente.rut)) mapa.set(variante, cliente.id);
   }
+  // La escritura exacta manda: "AB1" y "A B1" pueden ser dos fichas.
+  for (const cliente of clientes) mapa.set(cliente.rut, cliente.id);
 
   return mapa;
 }

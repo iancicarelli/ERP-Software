@@ -60,7 +60,7 @@ def client_detail_content() -> rx.Component:
                         editable_si(
                             AuthState.puede_editar,
                             detail_form(
-                                title="INFORMACION PERSONAL",
+                                title="INFORMACIÓN PERSONAL",
                                 data=ClientDetailState.cliente,
                                 fields=FIELDS_PERSONAL,
                                 mode="edit",
@@ -68,7 +68,7 @@ def client_detail_content() -> rx.Component:
                             ),
 
                             detail_form(
-                                title="INFORMACION ADMINISTRATIVA",
+                                title="INFORMACIÓN ADMINISTRATIVA",
                                 data=ClientDetailState.cliente,
                                 fields=inject_options(FIELDS_ADMINISTRATIVA, DROPDOWN_OPTIONS),
                                 mode="edit",
@@ -86,7 +86,7 @@ def client_detail_content() -> rx.Component:
                             rx.cond(
                                 len(campos_extra) > 0,
                                 detail_form(
-                                    title="INFORMACION ADICIONAL",
+                                    title="INFORMACIÓN ADICIONAL",
                                     data=ClientDetailState.cliente,
                                     fields=campos_extra,
                                     mode="edit",
@@ -178,8 +178,8 @@ def client_detail_content() -> rx.Component:
                         rx.vstack(
                             rx.hstack(
                                 rx.vstack(
-                                    rx.heading("Ordenes y Trabajos", size="4"),
-                                    rx.text("Historial de ordenes, instalaciones y modificaciones.", size="2", color="gray"),
+                                    rx.heading("Órdenes y Trabajos", size="4"),
+                                    rx.text("Historial de órdenes, instalaciones y modificaciones.", size="2", color="gray"),
                                     spacing="1",
                                 ),
                                 rx.spacer(),
@@ -230,9 +230,9 @@ def client_detail_content() -> rx.Component:
 
                         rx.alert_dialog.root(
                             rx.alert_dialog.content(
-                                rx.alert_dialog.title("Eliminar cliente?"),
+                                rx.alert_dialog.title("¿Eliminar cliente?"),
                                 rx.alert_dialog.description(
-                                    "Esta accion es irreversible. Se eliminara el cliente y todos sus datos asociados.",
+                                    "Esta acción es irreversible. Se eliminará el cliente y todos sus datos asociados.",
                                 ),
                                 rx.hstack(
                                     rx.alert_dialog.cancel(

@@ -31,7 +31,7 @@ FIELDS_CLIENTE = [
     },
     {
         "key": "direccion_str",
-        "label": "Direccion",
+        "label": "Dirección",
         "type": "text",
         "readonly": True,
     },

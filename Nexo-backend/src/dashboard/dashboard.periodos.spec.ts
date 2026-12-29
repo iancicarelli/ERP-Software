@@ -1,8 +1,7 @@
+import { ZONA_POR_DEFECTO, zonaHorariaValida } from '../common';
 import {
   calcularPeriodos,
   instanteUtc,
-  zonaHorariaValida,
-  ZONA_POR_DEFECTO,
 } from './dashboard.periodos';
 
 /**

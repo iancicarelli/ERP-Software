@@ -1,11 +1,13 @@
 import { Readable } from 'node:stream';
 
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 
 import {
   aFecha,
   csvComoStream,
+  diaDeCalendarioEn,
   FilterEngine,
   lotesOrdenados,
   mergeCountClauses,
@@ -33,7 +35,10 @@ import { ClienteWriteDto } from './dto/cliente.dto';
 export class ClientesService {
   private readonly engine = new FilterEngine(CLIENTE_FILTERS);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   /**
    * Listado paginado. Devuelve la tupla `[count, resultados]`.
@@ -96,7 +101,10 @@ export class ClientesService {
   async crear(dto: ClienteWriteDto): Promise<Record<string, unknown>> {
     try {
       const cliente = await this.prisma.cliente.create({
-        data: aDatosPrisma(dto),
+        data: {
+          ...aDatosPrisma(dto),
+          fecha_creacion: diaDeCalendarioEn(this.config.get<string>('DASHBOARD_TIMEZONE')),
+        },
         include: CLIENTE_INCLUDE,
       });
       return serializarCliente(cliente);

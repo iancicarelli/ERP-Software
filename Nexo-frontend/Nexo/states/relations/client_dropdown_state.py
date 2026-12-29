@@ -47,7 +47,7 @@ class ClientDropdownState(APIState):
             self.causas_baja_options = opciones
             self._dropdown_cache_ts["causas_baja"] = time.time()
         except Exception as e:
-            print(f"Excepcion cargando causas de baja: {e}")
+            print(f"Excepción cargando causas de baja: {e}")
         finally:
             self.loading_causas_baja = False
 
@@ -71,7 +71,7 @@ class ClientDropdownState(APIState):
             self.sectores_filtrados_options = list(opciones)
             self._dropdown_cache_ts["sectores"] = time.time()
         except Exception as e:
-            print(f"Excepcion cargando sectores: {e}")
+            print(f"Excepción cargando sectores: {e}")
         finally:
             self.loading_sectores = False
 
@@ -93,7 +93,7 @@ class ClientDropdownState(APIState):
             self.zonas_options = opciones
             self._dropdown_cache_ts["zonas"] = time.time()
         except Exception as e:
-            print(f"Excepcion cargando zonas: {e}")
+            print(f"Excepción cargando zonas: {e}")
         finally:
             self.loading_zonas = False
 

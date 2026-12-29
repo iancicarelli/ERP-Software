@@ -24,7 +24,7 @@ import { DireccionWriteDto } from './dto/direccion.dto';
 /**
  * Filtros de `/api/direcciones/`. Uno solo: la tabla de direcciones vive
  * dentro del detalle del cliente y siempre pide `?cliente_id=`
- * (`DirectionTableState.get_filters()`), igual que el dropdown de direcciones
+ * (`DirectionTableState._get_filters()`), igual que el dropdown de direcciones
  * del formulario de servicio.
  */
 export const DIRECCION_FILTERS: FilterMap = {
@@ -90,7 +90,14 @@ export class DireccionesService {
     id: number,
     dto: DireccionWriteDto,
   ): Promise<Record<string, unknown>> {
-    await this.existeOFalla(id);
+    const { cliente_id } = await this.existeOFalla(id);
+
+    // Sus servicios quedarían apuntando a la dirección de otro cliente.
+    if (dto.cliente !== cliente_id && (await this.contarServicios(id)) > 0) {
+      throw new BadRequestException({
+        cliente: ['No se puede cambiar el cliente: la dirección tiene servicios asociados.'],
+      });
+    }
 
     return this.enTransaccionConPrincipalUnica(
       dto.cliente,
@@ -125,7 +132,7 @@ export class DireccionesService {
   async eliminar(id: number): Promise<void> {
     await this.existeOFalla(id);
 
-    const servicios = await this.prisma.servicio.count({ where: { direccion_id: id } });
+    const servicios = await this.contarServicios(id);
     if (servicios > 0) {
       throw new ConflictException(
         `No se puede eliminar: la dirección tiene ${servicios} servicio(s) asociado(s).`,
@@ -175,13 +182,19 @@ export class DireccionesService {
     return serializarDireccion(direccion);
   }
 
-  private async existeOFalla(id: number): Promise<void> {
+  private contarServicios(direccionId: number): Promise<number> {
+    return this.prisma.servicio.count({ where: { direccion_id: direccionId } });
+  }
+
+  private async existeOFalla(id: number): Promise<{ cliente_id: number }> {
     const existe = await this.prisma.direccion.findUnique({
       where: { id },
-      select: { id: true },
+      select: { cliente_id: true },
     });
 
     if (!existe) throw new NotFoundException('No encontrado.');
+
+    return existe;
   }
 }
 

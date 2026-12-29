@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 
+import { ZONA_POR_DEFECTO } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   calcularPeriodos,
   instanteUtc,
   Periodo,
   Periodos,
-  ZONA_POR_DEFECTO,
 } from './dashboard.periodos';
 
 /**

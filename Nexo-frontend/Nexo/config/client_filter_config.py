@@ -32,12 +32,12 @@ CLIENT_FILTER_CONFIG = {
     "activo": {"label": "Cliente Activo", "type": "boolean", "options": ["Si", "No"],},
     "por_instalar": {"label": "Por instalar", "type": "boolean", "options": ["Si", "No"],},
     "moroso": {"label": "Moroso", "type": "boolean", "options": ["Si", "No"],},
-    "analogo": {"label": "Analogo", "type": "boolean", "options": ["Si", "No"],},
+    "analogo": {"label": "Análogo", "type": "boolean", "options": ["Si", "No"],},
     "corte_poste": {"label": "Corte poste", "type": "boolean", "options": ["Si", "No"],},
     "baja_por_renuncia": {"label": "Baja por renuncia", "type": "boolean", "options": ["Si", "No"],},
     "baja_por_morosidad": {"label": "Baja por morosidad", "type": "boolean", "options": ["Si", "No"],},
     "causa_de_baja": {"label": "Causa de Baja", "type": "list", "options": CAUSAS_BAJA,},
-    "donacion": {"label": "Donacion", "type": "boolean", "options": ["Si", "No"],},
+    "donacion": {"label": "Donación", "type": "boolean", "options": ["Si", "No"],},
     "servicio_elemento": {"label": "Elemento Servicio", "type": "list", "options": ELEMENTOS},                                                                  
     #####
     
@@ -47,21 +47,21 @@ CLIENT_FILTER_CONFIG = {
     "cpes_inactivos": {"label": "CPES inactivos", "type": "list", "options": ["0", "1","2"],},
 
     ### FIltros min Maximo
-    "cantidad_direcciones_min": {"label": "Cant. Direcciones (Min)", "type": "number", "group": "Cantidades"},
-    "cantidad_direcciones_max": {"label": "Cant. Direcciones (Max)", "type": "number", "group": "Cantidades"},
+    "cantidad_direcciones_min": {"label": "Cant. Direcciones (Mín.)", "type": "number", "group": "Cantidades"},
+    "cantidad_direcciones_max": {"label": "Cant. Direcciones (Máx.)", "type": "number", "group": "Cantidades"},
 
     # CPES Todos
-    "cpes_todos_min": {"label": "CPEs Totales (Min)", "type": "number", "group": "CPEs"},
-    "cpes_todos_max": {"label": "CPEs Totales (Max)", "type": "number", "group": "CPEs"},
+    "cpes_todos_min": {"label": "CPEs Totales (Mín.)", "type": "number", "group": "CPEs"},
+    "cpes_todos_max": {"label": "CPEs Totales (Máx.)", "type": "number", "group": "CPEs"},
 
     # Montos
-    "monto_total_min": {"label": "Monto Total (Min)", "type": "number", "group": "Montos"},
-    "monto_total_max": {"label": "Monto Total (Max)", "type": "number", "group": "Montos"},
+    "monto_total_min": {"label": "Monto Total (Mín.)", "type": "number", "group": "Montos"},
+    "monto_total_max": {"label": "Monto Total (Máx.)", "type": "number", "group": "Montos"},
     "monto_total": {"label": "Monto Total (Exacto)", "type": "number", "group": "Montos"},
 
     #CPES 
-    "cpes_inactivos_min": {"label": "CPEs inactivos (Min)", "type": "number", "group": "CPEs inactivos"},
-    "cpes_inactivos_max": {"label": "CPEs inactivos (Max)", "type": "number", "group": "CPEs inactivos"},
+    "cpes_inactivos_min": {"label": "CPEs inactivos (Mín.)", "type": "number", "group": "CPEs inactivos"},
+    "cpes_inactivos_max": {"label": "CPEs inactivos (Máx.)", "type": "number", "group": "CPEs inactivos"},
 
     ########### INPUTS
     "rut": {

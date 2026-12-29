@@ -47,7 +47,8 @@ function registrarUpsert(entidad: string) {
 
 const prismaFalso = {
   cliente: {
-    findMany: () => Promise.resolve(clientes),
+    findMany: ({ where }: { where: { rut: { in: string[] } } }) =>
+      Promise.resolve(clientes.filter(({ rut }) => where.rut.in.includes(rut))),
   },
   pago: {
     findMany: () => Promise.resolve(pagosExistentes),
@@ -165,6 +166,19 @@ describe('ingesta sobre HTTP', () => {
 
       expect(body.sin_cliente).toBe(0);
       expect(upserts[0].args.create).toMatchObject({ cliente_id: 42 });
+    });
+
+    it('un documento que no es RUT se vincula aunque tenga espacios', async () => {
+      // La base solo devuelve lo que se le pide, como el `IN` de verdad.
+      clientes = [{ id: 9, rut: 'PASAPORTE X9' }];
+
+      const pagos = await importar('pagos', [{ ...PAGO, cliente_rut: 'pasaporte x9' }]);
+      const transferencias = await importar('transferencias', [
+        { ...TRANSFERENCIA, rut_transferencia: 'PASAPORTE X9' },
+      ]);
+
+      expect(pagos.body.sin_cliente).toBe(0);
+      expect(transferencias.body.sin_cliente).toBe(0);
     });
 
     it('un RUT que no existe no es un error: la fila entra sin cliente', async () => {

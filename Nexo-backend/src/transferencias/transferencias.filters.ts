@@ -41,7 +41,7 @@ export const TRANSFERENCIA_FILTERS: FilterMap = {
    * (ver la regla de nombres en `filter-map.types.ts`).
    *
    * El config los declara como `type: "boolean"` con `options: ["Ok"]`, pero lo
-   * que viaja por el cable NO es un booleano: `TransferTableState.get_filters()`
+   * que viaja por el cable NO es un booleano: `TransferTableState._get_filters()`
    * los intercepta y manda el string `"Ok"`. Por eso acá son `exact`/`not` sobre
    * texto — un `type: 'boolean'` castearía `"Ok"` a `undefined` y el filtro
    * quedaría mudo.

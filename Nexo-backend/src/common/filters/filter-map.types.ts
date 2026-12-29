@@ -82,7 +82,7 @@ export interface RutFilterDef extends WithScope {
 
 /**
  * Booleano. El frontend normaliza `"Si"/"No"` → `True/False` antes de mandar
- * (`filterable_table_state.get_filters()`), y httpx los serializa como
+ * (`filterable_table_state._get_filters()`), y httpx los serializa como
  * `true`/`false`. Igual se aceptan las otras formas por robustez.
  */
 export interface BooleanFilterDef extends WithScope {

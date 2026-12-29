@@ -1,18 +1,21 @@
 import { Readable } from 'node:stream';
 
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 
 import {
   aFecha,
+  clienteIdDeRut,
   csvComoStream,
+  diaDeCalendarioEn,
   FilterEngine,
   lotesOrdenados,
+  mapaDeClientesPorRut,
   nombreDelConstraint,
   PaginationParams,
   RawQuery,
   vacioANull,
-  variantesDeRut,
 } from '../common';
 import { AuthenticatedUser } from '../auth';
 import { PrismaService } from '../prisma/prisma.service';
@@ -44,7 +47,10 @@ import {
 export class OrdenesService {
   private readonly engine = new FilterEngine(ORDEN_FILTERS);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   /**
    * Listado paginado, orden `id desc`. Igual que en las fases anteriores, el
@@ -173,7 +179,11 @@ export class OrdenesService {
 
     try {
       const orden = await this.prisma.ordenTrabajo.create({
-        data: { ...aDatosPrisma(dto), cliente_id },
+        data: {
+          ...aDatosPrisma(dto),
+          cliente_id,
+          fecha_ingreso: diaDeCalendarioEn(this.config.get<string>('DASHBOARD_TIMEZONE')),
+        },
         include: ORDEN_INCLUDE,
       });
       return serializarOrdenDetalle(orden);
@@ -261,15 +271,16 @@ export class OrdenesService {
    * error de carga, esto pasa a ser un 400 (pregunta 7 del ROADMAP §8).
    */
   private async resolverClienteId(rut: string): Promise<number | null> {
-    const candidatos = variantesDeRut(rut);
-    if (candidatos.length === 0) return null;
+    const mapa = await mapaDeClientesPorRut(
+      (ruts) =>
+        this.prisma.cliente.findMany({
+          where: { rut: { in: ruts } },
+          select: { id: true, rut: true },
+        }),
+      [rut],
+    );
 
-    const cliente = await this.prisma.cliente.findFirst({
-      where: { rut: { in: candidatos } },
-      select: { id: true },
-    });
-
-    return cliente?.id ?? null;
+    return clienteIdDeRut(mapa, rut);
   }
 
   private async existeOFalla(id: number): Promise<void> {
@@ -281,13 +292,6 @@ export class OrdenesService {
     if (!existe) throw new NotFoundException('No encontrado.');
   }
 }
-
-/**
- * `variantesDeRut` se mudó a `common/rut.ts` cuando la ingesta (D10) necesitó
- * la misma normalización. Se re-exporta desde acá para no romper a quien la
- * importe de su lugar de origen.
- */
-export { variantesDeRut };
 
 /**
  * DTO → `data` de Prisma. Tres traducciones, las mismas de siempre:

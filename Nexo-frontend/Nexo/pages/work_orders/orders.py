@@ -403,7 +403,7 @@ def orders_page() -> rx.Component:
 
 @rx.page(
     route="/orders",
-    title="Ordenes",
+    title="Órdenes",
     on_load=[
     AuthState.verify_token,
     OrderTableState.load_page,

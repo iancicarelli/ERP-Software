@@ -12,9 +12,9 @@ DYNAMIC_FIELDS = get_auto_columns(ClientTableServiceDTO, MANUAL_COLUMNS)
 
 HEADERS_MAP = {
     "id": "ID",
-    "elemento": "Elemento/Servicio",
+    "elemento_elemento": "Elemento/Servicio",
     "cantidad": "Cant.",
-    "direccion": "Dirección Asoc.",
+    "direccion_str": "Dirección Asoc.",
     "activo": "Estado",
     "monto": "Precio",
     "personalizado": "Personalizado"

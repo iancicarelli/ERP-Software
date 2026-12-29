@@ -1,5 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 
+import { diaDeCalendarioEn } from '../../src/common/fechas';
+
 /**
  * ============================================================================
  * Pagos y transferencias de desarrollo — Fase 8 (D10)
@@ -32,12 +34,8 @@ import { PrismaClient } from '@prisma/client';
  * muestren algo: con fechas fijas, el seed serviría el día que se escribió y
  * daría 0 a la semana siguiente.
  *
- * Se trabaja en **UTC** (`setUTCHours`), que es como Prisma guarda las columnas
- * `@db.Date` y como las lee `soloFecha()`. Es también la zona de los
- * contenedores, así que el "hoy" del seed y el `date.today()` del dashboard
- * coinciden. En una máquina con TZ local y corriendo de noche podrían diferir
- * en un día; para un seed de desarrollo es aceptable, y es el mismo hueco de
- * zona horaria que el ROADMAP ya dejó anotado en la Fase 2.
+ * "Hoy" es el día de `DASHBOARD_TIMEZONE`, el mismo que usa el dashboard. Se
+ * expresa como medianoche UTC, que es como Prisma guarda las columnas `@db.Date`.
  * ============================================================================
  */
 
@@ -262,6 +260,7 @@ async function sembrarClientesDePrueba(
         apellido1: semilla.apellido1,
         apellido2: semilla.apellido2 ?? null,
         activo: true,
+        fecha_creacion: hoy(),
       },
       update: {},
     });
@@ -326,16 +325,14 @@ async function asegurarDireccionPrincipal(
 
 // ── Fechas ──────────────────────────────────────────────────────────────────
 
-/** Medianoche UTC de hoy. Ver la nota sobre zonas horarias en la cabecera. */
-function hoyUTC(): Date {
-  const fecha = new Date();
-  fecha.setUTCHours(0, 0, 0, 0);
-  return fecha;
+/** El día de hoy. Ver la nota sobre zonas horarias en la cabecera. */
+function hoy(): Date {
+  return diaDeCalendarioEn(process.env.DASHBOARD_TIMEZONE || undefined);
 }
 
 function resolverFecha(ancla: Ancla): Date {
-  if (typeof ancla === 'number') return sumarDias(hoyUTC(), -ancla);
-  if (ancla === 'hoy') return hoyUTC();
+  if (typeof ancla === 'number') return sumarDias(hoy(), -ancla);
+  if (ancla === 'hoy') return hoy();
   if (ancla === 'semana') return inicioDeSemana();
   return inicioDeMes();
 }
@@ -347,15 +344,15 @@ function resolverFecha(ancla: Ancla): Date {
  * empezó el lunes anterior, no como el primero de la siguiente.
  */
 function inicioDeSemana(): Date {
-  const hoy = hoyUTC();
-  const diaDeLaSemana = hoy.getUTCDay();
+  const dia = hoy();
+  const diaDeLaSemana = dia.getUTCDay();
   const desdeElLunes = diaDeLaSemana === 0 ? 6 : diaDeLaSemana - 1;
-  return sumarDias(hoy, -desdeElLunes);
+  return sumarDias(dia, -desdeElLunes);
 }
 
 function inicioDeMes(): Date {
-  const hoy = hoyUTC();
-  return new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
+  const dia = hoy();
+  return new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), 1));
 }
 
 function sumarDias(fecha: Date, dias: number): Date {

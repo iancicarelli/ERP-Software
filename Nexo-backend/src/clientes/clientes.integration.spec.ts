@@ -1,8 +1,10 @@
 import { Global, INestApplication, Logger, Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { Prisma } from '@prisma/client';
 
 import { configureDrfLayer } from '../common/drf-layer';
+import { calcularPeriodos } from '../dashboard/dashboard.periodos';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClientesModule } from './clientes.module';
 
@@ -71,6 +73,11 @@ const FILA = {
 
 const SUMA_SERVICIOS_ACTIVOS = 34980;
 
+const RELOJES = [
+  'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'setImmediate', 'clearImmediate',
+  'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout',
+] as NonNullable<FakeTimersConfig['doNotFake']>;
+
 interface Registro {
   count?: { where?: unknown };
   findMany?: { where?: unknown; select?: unknown; orderBy?: unknown; skip?: number; take?: number };
@@ -123,8 +130,8 @@ const prismaFalso = {
 
 @Global()
 @Module({
-  providers: [{ provide: PrismaService, useValue: prismaFalso }],
-  exports: [PrismaService],
+  providers: [{ provide: PrismaService, useValue: prismaFalso }, ConfigService],
+  exports: [PrismaService, ConfigService],
 })
 class PrismaFalsoModule {}
 
@@ -587,6 +594,32 @@ describe('Clientes sobre HTTP', () => {
 
     it('id inexistente → 404', async () => {
       expect((await pedir('/clientes/999/', { method: 'DELETE' })).status).toBe(404);
+    });
+  });
+
+  describe('el día de alta es el de Chile, no el de UTC', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it.each([
+      ['invierno (UTC-4)', '2026-07-16T02:00:00.000Z', '2026-07-15'],
+      ['verano (UTC-3)', '2026-01-16T01:00:00.000Z', '2026-01-15'],
+      ['fin de mes', '2026-08-01T02:00:00.000Z', '2026-07-31'],
+    ])('a las 22:00 en %s', async (_caso, ahora, dia) => {
+      // Solo `Date`: con los temporizadores falsos, el HTTP no avanza.
+      jest.useFakeTimers({ now: new Date(ahora), doNotFake: RELOJES });
+
+      await pedir('/clientes/', { method: 'POST', body: JSON.stringify(CUERPO_VALIDO) });
+
+      expect(registro.create?.data?.fecha_creacion).toEqual(new Date(`${dia}T00:00:00.000Z`));
+      // El dashboard cuenta esa misma alta como de hoy.
+      expect(calcularPeriodos(undefined, new Date(ahora)).hoy.desde).toBe(dia);
+    });
+
+    it('editar no cambia el día', async () => {
+      await pedir('/clientes/42/', { method: 'PUT', body: JSON.stringify(CUERPO_VALIDO) });
+
+      expect(registro.update?.data).toBeDefined();
+      expect(registro.update?.data).not.toHaveProperty('fecha_creacion');
     });
   });
 });

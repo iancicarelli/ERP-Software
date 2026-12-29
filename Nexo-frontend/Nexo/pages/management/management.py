@@ -64,7 +64,7 @@ def management_content() -> rx.Component:
 
 @rx.page(
     route="/management",
-    title="Gestion",
+    title="Gestión",
     on_load=AuthState.verify_token
     )
 def management() -> rx.Component:

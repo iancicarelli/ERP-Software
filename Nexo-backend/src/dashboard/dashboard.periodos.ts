@@ -21,8 +21,10 @@
  * equivocado durante las últimas cuatro horas de cada jornada.
  *
  * Por eso el día sale de `DASHBOARD_TIMEZONE` (default `America/Santiago`) y no
- * del reloj del proceso. Esto **no** cierra el hueco de zona horaria que la
- * Fase 2 dejó abierto para los `Timestamptz` de toda la app — ese sigue
+ * del reloj del proceso. Es la misma función que fecha las altas de clientes y
+ * órdenes (`diaDeCalendarioEn()`), así que un alta de hoy se cuenta hoy.
+ *
+ * Esto **no** cierra el hueco de zona horaria que la Fase 2 dejó abierto para los `Timestamptz` de toda la app — ese sigue
  * pendiente y se cierra de una vez, no campo por campo. Acá el alcance es
  * chico y bien definido: qué día de calendario es hoy.
  *
@@ -39,6 +41,8 @@
  * conciliación sería un dato erróneo de por sí.
  * ============================================================================
  */
+
+import { diaDeCalendarioEn, ZONA_POR_DEFECTO } from '../common';
 
 /** Rango `[desde, hasta)` — el límite superior es EXCLUSIVO, como el `_before`
  *  de los filtros de listado (ROADMAP §4). */
@@ -59,8 +63,6 @@ export interface Periodos {
   /** Instante en que se calcularon, para que el cliente sepa qué tan fresco es. */
   generado: string;
 }
-
-export const ZONA_POR_DEFECTO = 'America/Santiago';
 
 /**
  * Los cuatro períodos, con el día de hoy leído en `zona`.
@@ -108,29 +110,6 @@ export function instanteUtc(fecha: string): string {
   return `${fecha}T00:00:00.000Z`;
 }
 
-/**
- * Qué día de calendario es, en `zona`.
- *
- * Se devuelve como un `Date` en **medianoche UTC**, que acá no representa un
- * instante sino un día de calendario: toda la aritmética de abajo es de
- * calendario (sumar días, sumar meses) y hacerla en UTC la deja inmune a los
- * cambios de horario de verano, que sí romperían un `Date` local.
- *
- * `en-CA` porque su formato de fecha corta ya es `YYYY-MM-DD`; el locale se fija
- * a mano para no depender del `LANG` del contenedor.
- */
-function diaDeCalendarioEn(zona: string, ahora: Date): Date {
-  const partes = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zona,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(ahora);
-
-  const [anio, mes, dia] = partes.split('-').map(Number);
-  return new Date(Date.UTC(anio, mes - 1, dia));
-}
-
 function sumarDias(fecha: Date, dias: number): Date {
   const resultado = new Date(fecha);
   resultado.setUTCDate(resultado.getUTCDate() + dias);
@@ -149,14 +128,4 @@ function sumarMeses(primeroDeMes: Date, meses: number): Date {
 
 function iso(fecha: Date): string {
   return fecha.toISOString().slice(0, 10);
-}
-
-/** `true` si la zona la entiende `Intl` — lo usa la validación del entorno. */
-export function zonaHorariaValida(zona: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-CA', { timeZone: zona });
-    return true;
-  } catch {
-    return false;
-  }
 }

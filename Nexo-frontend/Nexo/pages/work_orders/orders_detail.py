@@ -61,7 +61,7 @@ def order_detail_content() -> rx.Component:
                         editable_si(
                             AuthState.puede_editar,
                             order_form(
-                                title="INFORMACION DE KOBOTOOLBOX",
+                                title="INFORMACIÓN DE KOBOTOOLBOX",
                                 data=OrderDetailState.orden,
                                 fields=FIELDS_ORDER_CLIENTE,
                                 mode="view",
@@ -69,7 +69,7 @@ def order_detail_content() -> rx.Component:
                             ),
 
                             order_form(
-                                title="INFORMACION ADMINISTRATIVA",
+                                title="INFORMACIÓN ADMINISTRATIVA",
                                 data=OrderDetailState.orden,
                                 fields=inject_options(FIELDS_UBICACION_PERSONAL, OPTIONS),
                                 mode="edit",
@@ -77,7 +77,7 @@ def order_detail_content() -> rx.Component:
                             ),
 
                             order_form(
-                                title="INFORMACION DE SERVICIO",
+                                title="INFORMACIÓN DE SERVICIO",
                                 data=OrderDetailState.orden,
                                 fields=inject_options(FIELDS_ORDER_SERVICIO, OPTIONS),
                                 mode="edit",
@@ -85,7 +85,7 @@ def order_detail_content() -> rx.Component:
                             ),
 
                             order_form(
-                                title="INFORMACION DE FACTIBILIDAD",
+                                title="INFORMACIÓN DE FACTIBILIDAD",
                                 data=OrderDetailState.orden,
                                 fields=FIELDS_ORDER_INSTALACION,
                                 mode="edit",
@@ -93,7 +93,7 @@ def order_detail_content() -> rx.Component:
                             ),
 
                             order_form(
-                                title="INFORMACION DE GESTION",
+                                title="INFORMACIÓN DE GESTIÓN",
                                 data=OrderDetailState.orden,
                                 fields=inject_options(FIELDS_ORDER_ESTADO, OPTIONS),
                                 mode="edit",
@@ -154,7 +154,7 @@ def order_detail_content() -> rx.Component:
 
 @rx.page(
     route="/order/detail",
-    title="Detalle de Ordenes",
+    title="Detalle de Órdenes",
     on_load=[
         AuthState.verify_token,
         OrderDetailState.redirect_if_empty,

@@ -96,7 +96,7 @@ Es un proyecto de portafolio en desarrollo. Los datos que muestra son ficticios.
 - **Fechas y horas estables.** La hora de una visita no cambia según la zona horaria del servidor; los
   tests corren en una zona distinta de UTC para comprobarlo.
 
-El backend tiene 706 tests automáticos.
+El backend tiene 731 tests automáticos.
 
 Los [diagramas](diagrams/README.md) muestran la arquitectura, el modelo de datos, la sesión y los roles,
 el ciclo de una orden y la importación.

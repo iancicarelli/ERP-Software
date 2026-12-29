@@ -78,3 +78,42 @@ export function soloFecha(fecha: Date | null): string | null {
 export function fechaHora(fecha: Date | null): string | null {
   return fecha ? fecha.toISOString().slice(0, 16) : null;
 }
+
+/** Zona del negocio si no se configura `DASHBOARD_TIMEZONE`. */
+export const ZONA_POR_DEFECTO = 'America/Santiago';
+
+/**
+ * Qué día de calendario es, en `zona`.
+ *
+ * Es la definición de "hoy" de toda la aplicación: la usan los períodos del
+ * dashboard y la fecha de alta de clientes y órdenes.
+ *
+ * Se devuelve como un `Date` en **medianoche UTC**, que acá no representa un
+ * instante sino un día de calendario: la aritmética de
+ * `dashboard.periodos.ts` es de calendario (sumar días, sumar meses) y hacerla en UTC la deja inmune a los
+ * cambios de horario de verano, que sí romperían un `Date` local.
+ *
+ * `en-CA` porque su formato de fecha corta ya es `YYYY-MM-DD`; el locale se fija
+ * a mano para no depender del `LANG` del contenedor.
+ */
+export function diaDeCalendarioEn(zona: string = ZONA_POR_DEFECTO, ahora: Date = new Date()): Date {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: zona,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(ahora);
+
+  const [anio, mes, dia] = partes.split('-').map(Number);
+  return new Date(Date.UTC(anio, mes - 1, dia));
+}
+
+/** `true` si la zona la entiende `Intl` — lo usa la validación del entorno. */
+export function zonaHorariaValida(zona: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: zona });
+    return true;
+  } catch {
+    return false;
+  }
+}

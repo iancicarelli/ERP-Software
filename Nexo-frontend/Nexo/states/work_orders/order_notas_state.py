@@ -30,7 +30,7 @@ class OrderNotasState(APIState):
             )
 
             if not response:
-                self.error = "Error de conexion con el servidor."
+                self.error = "Error de conexión con el servidor."
                 return
 
             if response.status_code == 401:
@@ -75,7 +75,7 @@ class OrderNotasState(APIState):
         try:
             detail_state = await self.get_state(OrderDetailState)
             if not detail_state.orden or not detail_state.orden.id:
-                yield rx.toast.error("No se encontro la orden actual")
+                yield rx.toast.error("No se encontró la orden actual")
                 return
 
             orden_id = detail_state.orden.id

@@ -254,6 +254,7 @@ model Cliente {
   cpes_inactivos Int @default(0)
 
   // Ciclo de vida
+  // La API la escribe con el día de Chile; `now()` daría el de UTC.
   fecha_creacion   DateTime  @default(now()) @db.Date
   fecha_de_baja    DateTime? @db.Date
   causa_de_baja_id Int?
@@ -392,7 +393,7 @@ model OrdenTrabajo {
   // Costos
   metros_extras       Int     @default(0)
   costo_metros_extras Int     @default(0)
-  pago_instalacion    Boolean @default(true)
+  pago_instalacion    Boolean @default(false)
   costo_instalacion   Int     @default(0)
   monto               Int     @default(0)
 
@@ -430,6 +431,7 @@ model OrdenTrabajo {
   // Gestión / agenda.
   // `fecha_ingreso` no estaba en docs/historial/esquema-propuesto.md pero el dashboard filtra
   // por ella (`states/index/index_order_state.py`).
+  // La API la escribe con el día de Chile; `now()` daría el de UTC.
   fecha_ingreso    DateTime  @default(now()) @db.Date
   fecha_programado DateTime? @db.Timestamptz(6)
   fecha_instalado  DateTime? @db.Timestamptz(6)

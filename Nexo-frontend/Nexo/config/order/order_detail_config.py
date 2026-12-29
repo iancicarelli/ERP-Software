@@ -266,7 +266,7 @@ FIELDS_ORDER_ESTADO = [
     },
     {
         "key": "evaluacion",
-        "label": "Evaluacion",
+        "label": "Evaluación",
         "type": "boolean",
     },
     {

@@ -35,7 +35,7 @@ export const SERVICIO_FILTERS: FilterMap = {
   /**
    * No está en `service_filter_config.py` y aun así es obligatorio: la tabla de
    * servicios del DETALLE DE CLIENTE pide `?cliente_id=`
-   * (`ClientTableServiceState.get_filters()`), igual que hace la de direcciones.
+   * (`ClientTableServiceState._get_filters()`), igual que hace la de direcciones.
    * Sin esto, esa tabla mostraría los servicios de todos los clientes.
    */
   cliente_id: { type: 'exact', field: 'cliente_id', cast: 'int' },

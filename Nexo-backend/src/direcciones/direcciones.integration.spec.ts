@@ -313,6 +313,42 @@ describe('Direcciones sobre HTTP', () => {
       expect(body).toMatchObject({ id: 7, cliente: 42, sector_str: 'Gamboa' });
     });
 
+    it('con servicios, cambiar de cliente → **400** en `cliente`', async () => {
+      serviciosAsociados = 2;
+
+      const { status, body } = await pedir('/direcciones/7/', {
+        method: 'PUT',
+        body: JSON.stringify({ ...CUERPO_VALIDO, cliente: 43, principal: true }),
+      });
+
+      expect(status).toBe(400);
+      expect(Object.keys(body)).toEqual(['cliente']);
+      expect(registro.serviciosContados?.where).toEqual({ direccion_id: 7 });
+      expect(registro.update).toBeUndefined();
+      expect(registro.updateMany).toBeUndefined();
+    });
+
+    it('con servicios, se puede editar sin cambiar de cliente', async () => {
+      serviciosAsociados = 2;
+
+      const { status } = await pedir('/direcciones/7/', {
+        method: 'PUT',
+        body: JSON.stringify(CUERPO_VALIDO),
+      });
+
+      expect(status).toBe(200);
+    });
+
+    it('sin servicios, se puede cambiar de cliente', async () => {
+      const { status } = await pedir('/direcciones/7/', {
+        method: 'PUT',
+        body: JSON.stringify({ ...CUERPO_VALIDO, cliente: 43 }),
+      });
+
+      expect(status).toBe(200);
+      expect(registro.update?.data).toMatchObject({ cliente_id: 43 });
+    });
+
     it('id inexistente → 404', async () => {
       const { status } = await pedir('/direcciones/999/', {
         method: 'PUT',

@@ -142,5 +142,3 @@ class OrderDetailDTO(BaseModel):
     direccion: Optional[str] = None
     bienvenida: bool = False
     monto: int = 0
-    pago_instalacion: bool = True
-    costo_metros_extras: int = 0

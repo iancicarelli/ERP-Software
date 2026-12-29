@@ -31,13 +31,16 @@ def render_filter_card(state, filter_info: dict):
         width="100%",
     )
 
-    select_boolean = rx.select(
-        ["Si", "No"],
-        placeholder="Seleccione...",
+    # El valor sigue siendo "Si": es lo que comparan los states al armar el filtro.
+    select_boolean = rx.select.root(
+        rx.select.trigger(placeholder="Seleccione...", width="100%"),
+        rx.select.content(
+            rx.select.item("Sí", value="Si"),
+            rx.select.item("No", value="No"),
+        ),
         value=display_value_boolean,
         on_change=lambda v: state.set_filter_value(key, v, True),
         size="2",
-        width="100%",
     )
 
     input_date = rx.input(

@@ -59,7 +59,7 @@ def order_add_content() -> rx.Component:
                     OrdersAddState.orden,
                     rx.vstack(
                         order_add_form(
-                            title="INFORMACION ADMINISTRATIVA",
+                            title="INFORMACIÓN ADMINISTRATIVA",
                             data=OrdersAddState.orden,
                             fields=inject_options(FIELDS_UBICACION_PERSONAL, OPTIONS),
                             mode="edit",
@@ -67,7 +67,7 @@ def order_add_content() -> rx.Component:
                         ),
 
                         order_add_form(
-                            title="INFORMACION DE SERVICIO",
+                            title="INFORMACIÓN DE SERVICIO",
                             data=OrdersAddState.orden,
                             fields=inject_options(FIELDS_ORDER_SERVICIO, OPTIONS),
                             mode="edit",
@@ -75,7 +75,7 @@ def order_add_content() -> rx.Component:
                         ),
 
                         order_add_form(
-                            title="INFORMACION DE FACTIBILIDAD",
+                            title="INFORMACIÓN DE FACTIBILIDAD",
                             data=OrdersAddState.orden,
                             fields=FIELDS_ORDER_INSTALACION,
                             mode="edit",
@@ -83,7 +83,7 @@ def order_add_content() -> rx.Component:
                         ),
 
                         order_add_form(
-                            title="INFORMACION DE GESTION",
+                            title="INFORMACIÓN DE GESTIÓN",
                             data=OrdersAddState.orden,
                             fields=inject_options(FIELDS_ORDER_ESTADO, OPTIONS),
                             mode="edit",

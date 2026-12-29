@@ -1,6 +1,6 @@
 import * as Joi from 'joi';
 
-import { ZONA_POR_DEFECTO, zonaHorariaValida } from '../dashboard/dashboard.periodos';
+import { ZONA_POR_DEFECTO, zonaHorariaValida } from '../common/fechas';
 
 const JWT_SECRET_DE_EJEMPLO = 'cambiar_esto_por_un_secreto_largo_y_aleatorio';
 

@@ -20,7 +20,7 @@ SERVICE_FILTER_CONFIG = {
     "cliente_nombre1": {
         "label": "Primer Nombre",
         "type": "search",
-        "placeholder": "Ej: Maria"
+        "placeholder": "Ej: María"
     },
     "cliente_apellido1": {
         "label": "Apellido Paterno",

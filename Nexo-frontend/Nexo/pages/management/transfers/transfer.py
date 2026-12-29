@@ -31,7 +31,7 @@ LONG_TEXT_CELL_STYLE = {
 MANUAL_COLUMNS = {
     "fecha": "Fecha",
     "origen": "Origen",
-    "cliente_sistema": "Cliente Sistema / Codigo Transferencia",
+    "cliente_sistema": "Cliente Sistema / Código Transferencia",
     "banco": "Banco",
     "monto": "Monto",
     "estado": "Estado",

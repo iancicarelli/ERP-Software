@@ -78,10 +78,10 @@ def sidebar_content() -> rx.Component:
                 AuthState.ve_finanzas,
                 rx.fragment(
                     navbar_link("Inicio", "house", "/"),
-                    navbar_link("Metricas", "chart-no-axes-combined", "/metrics"),
+                    navbar_link("Métricas", "chart-no-axes-combined", "/metrics"),
                 ),
             ),
-            navbar_link("Ordenes", "clipboard-list", "/orders"),
+            navbar_link("Órdenes", "clipboard-list", "/orders"),
             navbar_link("Sistema de gestión", "monitor-cog", "/management"),
             rx.cond(
                 AuthState.administra_usuarios,

@@ -8,9 +8,14 @@ from ...states.cache.cache_signal_state import CacheSignalState
 
 API_URL = f"{API_BASE_URL}/ordenes/"
 
+# Columnas con fecha y hora en la base. Las demás son solo días.
+FECHAS_CON_HORA = ("fecha_programado", "fecha_instalado", "kobo_submission_time")
+
 
 class OrderDetailState(GenericDetailState):
     orden: OrderDetailDTO | None = None
+    # Fechas con hora tal como quedaron en el formulario al cargar.
+    _fechas_cargadas: Dict[str, Any] = {}
 
     def get_entity_name(self) -> str:
         return "orden"
@@ -41,6 +46,8 @@ class OrderDetailState(GenericDetailState):
             if val and isinstance(val, str) and len(val) > 16:
                 data[campo] = val[:16]
 
+        self._fechas_cargadas = {campo: data.get(campo) for campo in FECHAS_CON_HORA}
+
         id_sync = {
             "servicio": "servicio_id",
             "estado":   "estado_id",
@@ -56,6 +63,19 @@ class OrderDetailState(GenericDetailState):
                 data[id_field] = val
 
         return data
+
+    def _fechas_editadas(self, *campos: str) -> Dict[str, Any]:
+        """
+        Solo las fechas que cambiaron. El formulario las recorta (algunas al
+        día), así que mandar una sin tocar le borraría la hora. La API no toca
+        lo que no recibe.
+        """
+        actuales = {campo: getattr(self.orden, campo) or None for campo in campos}
+        return {
+            campo: valor
+            for campo, valor in actuales.items()
+            if valor != (self._fechas_cargadas.get(campo) or None)
+        }
 
     async def update_field(self, field: str, value: Any):
         self._update_field(field, value)
@@ -229,8 +249,6 @@ class OrderDetailState(GenericDetailState):
                 "comision": self.orden.comision,
                 "comision_pagada": self.orden.comision_pagada,
                 "fecha_pago": str(self.orden.fecha_pago) if self.orden.fecha_pago else None,
-                "fecha_programado": str(self.orden.fecha_programado) if self.orden.fecha_programado else None,
-                "fecha_instalado": str(self.orden.fecha_instalado) if self.orden.fecha_instalado else None,
                 "tecnico": (self.orden.tecnico_id or self.orden.tecnico) if (self.orden.tecnico_id and self.orden.tecnico_id > 0) or (self.orden.tecnico and self.orden.tecnico > 0) else None,
                 "tecnico2": self.orden.tecnico2 or "",
                 "vendedor": self.orden.vendedor_id or self.orden.vendedor or None,
@@ -239,7 +257,7 @@ class OrderDetailState(GenericDetailState):
                 "koboid": self.orden.koboid,
                 "koboid_serie": self.orden.koboid_serie,
                 "kobo_asset_uid": self.orden.kobo_asset_uid or "",
-                "kobo_submission_time": str(self.orden.kobo_submission_time) if self.orden.kobo_submission_time else None,
+                **self._fechas_editadas(*FECHAS_CON_HORA),
             }
 
             response = await self.fetch_with_auth(
@@ -289,8 +307,7 @@ class OrderDetailState(GenericDetailState):
         """El técnico solo manda sus campos: el PUT completo le daría 403."""
         payload = {
             "observacion": self.orden.observacion or "",
-            "fecha_programado": str(self.orden.fecha_programado) if self.orden.fecha_programado else None,
-            "fecha_instalado": str(self.orden.fecha_instalado) if self.orden.fecha_instalado else None,
+            **self._fechas_editadas("fecha_programado", "fecha_instalado"),
         }
         estado = self.orden.estado_id or self.orden.estado
         if estado:

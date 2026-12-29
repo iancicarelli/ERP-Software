@@ -65,7 +65,7 @@ def client_add_content() -> rx.Component:
                     ClientAddState.cliente,
                     rx.vstack(
                         client_add_form(
-                            title="INFORMACION PERSONAL",
+                            title="INFORMACIÓN PERSONAL",
                             data=ClientAddState.cliente,
                             fields=FIELDS_PERSONAL,
                             mode="edit",
@@ -73,7 +73,7 @@ def client_add_content() -> rx.Component:
                         ),
 
                         client_add_form(
-                            title="INFORMACION ADMINISTRATIVA",
+                            title="INFORMACIÓN ADMINISTRATIVA",
                             data=ClientAddState.cliente,
                             fields=inject_options(FIELDS_ADMINISTRATIVA, DROPDOWN_OPTIONS),
                             mode="edit",
@@ -91,7 +91,7 @@ def client_add_content() -> rx.Component:
                         rx.cond(
                             len(campos_extra) > 0,
                             client_add_form(
-                                title="INFORMACION ADICIONAL",
+                                title="INFORMACIÓN ADICIONAL",
                                 data=ClientAddState.cliente,
                                 fields=campos_extra,
                                 mode="edit",

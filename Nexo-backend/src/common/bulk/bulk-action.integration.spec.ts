@@ -1,4 +1,5 @@
 import { Global, INestApplication, Logger, Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 
 import { ClientesModule } from '../../clientes/clientes.module';
@@ -199,8 +200,8 @@ const prismaFalso = {
 
 @Global()
 @Module({
-  providers: [{ provide: PrismaService, useValue: prismaFalso }],
-  exports: [PrismaService],
+  providers: [{ provide: PrismaService, useValue: prismaFalso }, ConfigService],
+  exports: [PrismaService, ConfigService],
 })
 class PrismaFalsoModule {}
 
