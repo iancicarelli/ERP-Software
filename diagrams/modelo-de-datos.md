@@ -32,6 +32,9 @@ erDiagram
     clientes |o--o{ transferencias : "por RUT o a mano"
     pedidos |o--o{ pagos : "se paga con"
     pedidos |o--o{ transferencias : "se paga con"
+    pedidos ||--o{ transacciones_webpay : "se intenta pagar en"
+    pagos |o--o| transacciones_webpay : "nace de"
+    usuarios |o--o{ transacciones_webpay : reembolsa
 
     usuarios ||--o{ sesiones : abre
     usuarios |o--o{ pedidos : vende
@@ -74,6 +77,7 @@ erDiagram
         enum estado
         boolean retiro
         date vencimiento
+        string codigo_pago UK "del enlace, al azar"
         int total
         int pagado
     }
@@ -103,6 +107,16 @@ erDiagram
         int pedido_id FK "puede ser nulo"
         string codigo_transferencia UK
         int monto
+    }
+    transacciones_webpay {
+        int id PK
+        int pedido_id FK
+        int pago_id FK "solo si se aprobó"
+        string orden UK "al azar"
+        string token UK
+        enum estado
+        int monto
+        string tarjeta "solo los últimos 4"
     }
     usuarios {
         int id PK

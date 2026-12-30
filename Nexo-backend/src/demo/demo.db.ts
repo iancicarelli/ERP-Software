@@ -12,7 +12,10 @@ describe('demo y métricas', () => {
   let base = '';
 
   beforeAll(async () => {
-    e = await crearEntorno({ AUTH_MODE: 'demo' }, sembrarDemo);
+    e = await crearEntorno(
+      { AUTH_MODE: 'demo', WEBPAY_AMBIENTE: 'integracion', URL_PUBLICA: 'http://localhost:3000' },
+      sembrarDemo,
+    );
     for (const perfil of ['admin', 'vendedor', 'bodega', 'repartidor', 'finanzas']) {
       const r = await e.anonimo('POST', '/demo/entrar/', { perfil: `demo.${perfil}` });
       expect(r.status).toBe(200);
@@ -103,6 +106,17 @@ describe('demo y métricas', () => {
     expect((await entrar('admin')('GET', '/inicio/')).status).toBe(200);
     // Las secuencias siguen después de lo cargado.
     expect((await entrar('admin')('POST', '/categorias/', { nombre: 'Nueva' })).status).toBe(201);
+  }, 60_000);
+
+  it('el reinicio también borra los pagos en línea, y quien vuelve de Webpay después no ve un error', async () => {
+    const { id } = await e.prisma.pedido.findFirstOrThrow();
+    const token = 'token-de-antes';
+    await e.prisma.transaccionWebpay.create({
+      data: { pedido_id: id, orden: 'NXantes', token, ambiente: 'integracion', monto: 1, estado: 'por_revisar' },
+    });
+    await reiniciarDemo(e.prisma);
+    expect(await e.prisma.transaccionWebpay.count()).toBe(0);
+    expect((await e.anonimo('POST', '/pagar/retorno/', { token_ws: token })).body.destino).toMatch(/sin-registro$/);
   }, 60_000);
 
   it('se niega a borrar una base sin la marca, y tampoco la convierte en demo', async () => {

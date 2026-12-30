@@ -12,6 +12,7 @@ import reflex as rx
 from ..config.permisos import (
     ADMIN,
     BODEGA,
+    COBRANZA,
     FINANZAS,
     NOMBRES_DE_ROL,
     SECCIONES,
@@ -120,6 +121,10 @@ class Sesion(rx.State):
         return self.rol in FINANZAS
 
     @rx.var
+    def cobra(self) -> bool:
+        return self.rol in COBRANZA
+
+    @rx.var
     def reparte(self) -> bool:
         return self.rol == "repartidor"
 
@@ -144,7 +149,7 @@ class Sesion(rx.State):
         }
 
     async def _pedir(
-        self, metodo: str, ruta: str, params: dict | None = None, cuerpo: Any = None
+        self, metodo: str, ruta: str, params: dict | None = None, cuerpo: Any = None, espera: float = 20.0
     ) -> Respuesta:
         """
         Llama a la API con la sesión abierta y la renueva si venció. Si ya no
@@ -156,11 +161,11 @@ class Sesion(rx.State):
         self.aviso_red = ""
         usado = self.access_token
         try:
-            r = await self._enviar(metodo, ruta, params, cuerpo, usado)
+            r = await self._enviar(metodo, ruta, params, cuerpo, usado, espera)
             if r.status_code == 401:
                 if not await self._renovar(usado):
                     return Respuesta(401, salida=self._salir())
-                r = await self._enviar(metodo, ruta, params, cuerpo, self.access_token)
+                r = await self._enviar(metodo, ruta, params, cuerpo, self.access_token, espera)
                 if r.status_code == 401:
                     return Respuesta(401, salida=self._salir())
         except httpx.RequestError as error:
@@ -178,13 +183,14 @@ class Sesion(rx.State):
                 self.aviso_red = respuesta.mensaje
         return respuesta
 
-    async def _enviar(self, metodo, ruta, params, cuerpo, token) -> httpx.Response:
+    async def _enviar(self, metodo, ruta, params=None, cuerpo=None, token="", espera=20.0) -> httpx.Response:
         return await self._cliente().request(
             metodo,
             f"{API_BASE_URL}{ruta}",
             params=params,
             json=cuerpo,
             headers=self._encabezados(token),
+            timeout=httpx.Timeout(espera, connect=5.0),
         )
 
     async def _renovar(self, usado: str) -> bool:

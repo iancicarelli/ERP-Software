@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { registrarActividad } from '../actividad/actividad';
@@ -19,6 +19,7 @@ import {
   variantesDeRut,
 } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
+import { tipoDePago } from '../webpay/transbank';
 import { asociarCobro, estadoDeCobro, filtroEstadoDeCobro, sugerirPedidos } from './asociar';
 import { AsociarDto, PagoCreateDto } from './cobro.dto';
 import { pedidoPorCobrar, recalcularPedido } from './saldos';
@@ -26,6 +27,7 @@ import { pedidoPorCobrar, recalcularPedido } from './saldos';
 const INCLUDE = {
   cliente: { select: { nombre: true, rut: true } },
   pedido: { select: { total: true, pagado: true } },
+  webpay: true,
 } satisfies Prisma.PagoInclude;
 type Fila = Prisma.PagoGetPayload<{ include: typeof INCLUDE }>;
 
@@ -85,6 +87,14 @@ export class PagosService {
         saldo: p.pedido ? Math.max(0, p.pedido.total - p.pedido.pagado) : null,
         registro: p.entry_user,
         manual: p.document_type === TIPO_MANUAL,
+        webpay: p.webpay && {
+          orden: p.webpay.orden,
+          autorizacion: p.webpay.autorizacion,
+          tipo: tipoDePago(p.webpay.tipo_pago),
+          cuotas: p.webpay.cuotas ?? 0,
+          tarjeta: p.webpay.tarjeta,
+          estado: p.webpay.estado,
+        },
         estado: estadoDeCobro(p),
       }),
       totales: async (where) => {
@@ -124,8 +134,9 @@ export class PagosService {
   async asociar(id: number, dto: AsociarDto, usuario: AuthenticatedUser) {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM pagos WHERE id = ${id} FOR UPDATE`;
-      const pago = await tx.pago.findUnique({ where: { id } });
+      const pago = await tx.pago.findUnique({ where: { id }, include: { webpay: true } });
       if (!pago) throw new NotFoundException('No encontrado.');
+      if (pago.webpay) throw new BadRequestException({ detail: 'Un pago con Webpay no cambia de pedido.' });
       await asociarCobro(tx, { ...pago, monto: pago.credit, valido: true }, dto, (data) =>
         tx.pago.update({ where: { id }, data }),
       );
@@ -150,7 +161,8 @@ export class PagosService {
     await this.prisma.$transaction(async (tx) => {
       // Bloqueado: a la vez, alguien puede estar pasándolo a otro pedido.
       await tx.$queryRaw`SELECT id FROM pagos WHERE id = ${id} FOR UPDATE`;
-      const pago = await tx.pago.findUnique({ where: { id } });
+      const pago = await tx.pago.findUnique({ where: { id }, include: { webpay: true } });
+      if (pago?.webpay) throw new BadRequestException({ detail: 'Un pago con Webpay no se elimina: se reembolsa.' });
       if (!pago || pago.document_type !== TIPO_MANUAL) throw new NotFoundException('No encontrado.');
       await tx.pago.delete({ where: { id } });
       if (pago.pedido_id) await recalcularPedido(tx, pago.pedido_id);
@@ -174,7 +186,7 @@ export class PagosService {
         (
           await tx.pago.findMany({
             where: { folio_number: { in: items.map((i) => i.folio_number) } },
-            select: { document_type: true, folio_number: true, cliente_id: true, pedido_id: true, credit: true },
+            select: { document_type: true, folio_number: true, cliente_id: true, pedido_id: true, credit: true, webpay: true },
           })
         ).map((fila) => [clave(fila), fila]),
       );
@@ -184,6 +196,9 @@ export class PagosService {
       const pedidos = new Set<number>();
       for (const item of items) {
         const previo = previos.get(clave(item));
+        if (previo?.webpay) {
+          throw new BadRequestException({ detail: `El pago ${item.folio_number} es de Webpay: no se cambia con un archivo.` });
+        }
         const cliente_id = previo?.cliente_id ?? clienteIdDeRut(porRut, item.cliente_rut);
         if (cliente_id === null) sin_cliente += 1;
         if (previo) actualizados += 1;

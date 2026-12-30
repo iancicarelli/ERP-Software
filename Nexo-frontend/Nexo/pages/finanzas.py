@@ -49,7 +49,7 @@ class Pagos(Listado, Sesion):
     )
     FILTROS: ClassVar = (
         Filtro("estado", "Estado", tuple((k, v) for k, v in opciones(COBRO) if k != "rechazada")),
-        Filtro("medio", "Medio", MEDIOS_ELEGIBLES),
+        Filtro("medio", "Medio", (*MEDIOS_ELEGIBLES, ("Webpay", "Webpay"))),
         Filtro("fecha", "Fecha", fechas=True),
     )
 
@@ -247,6 +247,8 @@ class Cobro(Sesion):
     es_transferencia: bool = False
     asociable: bool = True
     manual: bool = False
+    con_webpay: bool = False
+    reembolsable: bool = False
     voucher: str = ""
 
     _ruta: str = ""
@@ -271,7 +273,9 @@ class Cobro(Sesion):
         self.titulo = f"{'Transferencia' if self.es_transferencia else 'Pago'} {d['codigo' if self.es_transferencia else 'folio']}"
         self.pedido = d["pedido"] or 0
         self.con_cliente = bool(d["cliente"])
-        self.asociable = d["estado"] != "rechazada"
+        webpay = d.get("webpay") or {}
+        self.con_webpay, self.reembolsable = bool(webpay), webpay.get("estado") == "aprobada"
+        self.asociable = d["estado"] != "rechazada" and not webpay
         self.manual = bool(d.get("manual"))
         self.voucher = d.get("voucher") or ""
         self.datos = [
@@ -281,6 +285,13 @@ class Cobro(Sesion):
             Dato("Medio" if not self.es_transferencia else "Banco", d["banco" if self.es_transferencia else "medio"] or "Sin dato"),
             Dato("Pedido", str(d["pedido"] or "Por asignar"), f"/pedidos/{d['pedido']}" if d["pedido"] else ""),
         ]
+        if webpay:
+            cuotas = f", {plural(webpay['cuotas'], 'cuota')}" if webpay["cuotas"] else ""
+            self.datos += [
+                Dato("Tarjeta", f"Terminada en {webpay['tarjeta']}. {webpay['tipo'] or ''}{cuotas}"),
+                Dato("Autorización", webpay["autorizacion"] or ""),
+                Dato("Orden de compra", webpay["orden"]),
+            ]
         if d.get("nombre"):
             self.datos.append(Dato("A nombre de", d["nombre"]))
         if self.voucher:
@@ -336,8 +347,8 @@ class Cobro(Sesion):
     async def _asociar(self, cuerpo: dict, mensaje: str):
         return await self._cambiar("PATCH", self._ruta, cuerpo, mensaje)
 
-    async def _cambiar(self, metodo: str, ruta: str, cuerpo: Any, mensaje: str):
-        r = await self._pedir(metodo, ruta, cuerpo=cuerpo)
+    async def _cambiar(self, metodo: str, ruta: str, cuerpo: Any, mensaje: str, espera: float = 20.0):
+        r = await self._pedir(metodo, ruta, cuerpo=cuerpo, espera=espera)
         if r.salida:
             return r.salida
         if not r.ok:
@@ -349,6 +360,18 @@ class Cobro(Sesion):
     @rx.event
     async def eliminar(self):
         return await self._cambiar("DELETE", self._ruta, None, "Pago eliminado.")
+
+    @rx.event
+    async def reembolsar(self):
+        self.ocupado, self.aviso = True, ""
+        yield
+        # Transbank puede tardar, y si no contesta la API le vuelve a preguntar.
+        salida = await self._cambiar("POST", f"{self._ruta}reembolso/", None, "Pago reembolsado.", espera=60)
+        self.ocupado = False
+        if self.aviso:
+            self.reembolsable = False
+        for evento in salida if isinstance(salida, list) else [salida] if salida else []:
+            yield evento
 
     @rx.event
     async def comprobante(self):
@@ -611,7 +634,15 @@ def dialogo_cobro() -> rx.Component:
                         ),
                     ),
                 ),
-                rx.el.p("El banco la rechazó: no paga ningún pedido.", class_name="vacio"),
+                rx.cond(
+                    C.con_webpay,
+                    rx.cond(
+                        C.reembolsable | C.ocupado | (C.aviso != ""),
+                        rx.fragment(),
+                        rx.el.p("El reembolso se está comprobando con Transbank.", class_name="vacio"),
+                    ),
+                    rx.el.p("El banco la rechazó: no paga ningún pedido.", class_name="vacio"),
+                ),
             ),
             rx.cond(C.aviso != "", rx.el.p(C.aviso, class_name="error", role="alert")),
             rx.el.div(
@@ -631,6 +662,16 @@ def dialogo_cobro() -> rx.Component:
                         "El pedido volverá a deber ese monto.",
                         "Eliminar",
                         C.eliminar,
+                    ),
+                ),
+                rx.cond(
+                    C.reembolsable,
+                    confirmar(
+                        boton(rx.cond(C.ocupado, "Reembolsando…", "Reembolsar"), claro=True, disabled=C.ocupado),
+                        "Reembolsar pago",
+                        "Se devuelve el total a la tarjeta y el pedido vuelve a deber ese monto. No se puede deshacer.",
+                        "Reembolsar",
+                        C.reembolsar,
                     ),
                 ),
                 boton("Cerrar", claro=True, on_click=C.cambiar(False)),

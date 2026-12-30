@@ -9,6 +9,7 @@ ADMIN = frozenset({"admin"})
 VENTAS = frozenset({"admin", "vendedor"})
 BODEGA = frozenset({"admin", "bodega"})
 FINANZAS = frozenset({"admin", "finanzas"})
+COBRANZA = VENTAS | FINANZAS
 OFICINA = frozenset({"admin", "vendedor", "bodega", "finanzas"})
 TODOS = OFICINA | {"repartidor"}
 

@@ -298,7 +298,7 @@ describe('del pedido a la entrega', () => {
       const pago = await e.como.finanzas('POST', '/pagos/', { pedido: id, monto: 500, medio: 'Efectivo', fecha: '2026-12-30' });
       const r = await accion('bodega', id, 'devolver');
       expect(r.status).toBe(400);
-      expect(r.body.detail).toBe('El pedido tiene pagos asociados. Quítalos antes de anularlo.');
+      expect(r.body.detail).toBe('El pedido tiene pagos asociados. Quítalos o reembólsalos antes de anularlo.');
       expect(await producto(d.taladro.id)).toMatchObject({ stock: 7 });
       await e.como.admin('DELETE', `/pagos/${pago.body.id}/`);
       expect((await accion('bodega', id, 'devolver')).status).toBe(200);
@@ -368,5 +368,27 @@ describe('del pedido a la entrega', () => {
     expect((await editar()).body.vendedor).toBe(cuenta.id);
     expect((await editar(e.ids.repartidor)).status).toBe(400);
     expect((await editar(e.ids.vendedor)).body.vendedor).toBe(e.ids.vendedor);
+  });
+
+  it('F9: sin vendedor elegido, queda el del cliente si vende y está activo; si no, quien lo crea', async () => {
+    const suyo = await e.prisma.usuario.create({ data: { username: `suyo${Date.now()}`, password: 'x', rol: 'vendedor' } });
+    const cliente = await e.prisma.cliente.create({
+      data: { rut: '9-2', nombre: 'Con vendedor', vendedor_id: suyo.id, direcciones: { create: { direccion: 'A 1' } } },
+      include: { direcciones: true },
+    });
+    const crear = async (vendedor?: number | null) =>
+      (await e.como.admin('POST', '/pedidos/', {
+        cliente: cliente.id, direccion: cliente.direcciones[0].id, vendedor, lineas: [{ producto: d.taladro.id, cantidad: 1 }],
+      })).body.vendedor;
+
+    expect(await crear()).toBe(suyo.id);
+    expect(await crear(null)).toBe(suyo.id);
+    expect(await crear(e.ids.vendedor)).toBe(e.ids.vendedor);
+    await e.prisma.usuario.update({ where: { id: suyo.id }, data: { is_active: false } });
+    expect(await crear()).toBe(e.ids.admin);
+    await e.prisma.usuario.update({ where: { id: suyo.id }, data: { is_active: true, rol: 'bodega' } });
+    expect(await crear()).toBe(e.ids.admin);
+    await e.prisma.cliente.update({ where: { id: cliente.id }, data: { vendedor_id: null } });
+    expect(await crear()).toBe(e.ids.admin);
   });
 });

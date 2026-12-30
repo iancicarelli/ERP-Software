@@ -16,6 +16,7 @@ import { PedidosModule } from './pedidos/pedidos.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProductosModule } from './productos/productos.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
+import { WebpayModule } from './webpay/webpay.module';
 import { ZonasModule } from './zonas/zonas.module';
 
 /** Raíz de la aplicación: un módulo por área del negocio. */
@@ -47,6 +48,7 @@ import { ZonasModule } from './zonas/zonas.module';
     PedidosModule,
     DespachosModule,
     FinanzasModule,
+    WebpayModule,
     MetricasModule,
     UsuariosModule,
     HealthModule,

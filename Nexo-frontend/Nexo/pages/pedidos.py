@@ -19,7 +19,7 @@ from ..components.piezas import (
     renglones,
     tabla_simple,
 )
-from ..config.estados import DESPACHO, PAGO, PEDIDO, UNIDAD, opciones
+from ..config.estados import DESPACHO, PAGO, PEDIDO, UNIDAD, WEBPAY, opciones
 from ..states.ficha import Ficha
 from ..states.formulario import Campo, Formulario
 from ..states.lineas import ConLineas, Linea
@@ -151,6 +151,8 @@ class FichaPedido(Ficha, Sesion):
     despacho: int = 0
     puede_anular: bool = False
     puede_cobrar: bool = False
+    puede_enlazar: bool = False
+    enlace: str = ""
     puede_eliminar: bool = False
 
     @rx.var
@@ -178,6 +180,8 @@ class FichaPedido(Ficha, Sesion):
         self.entrega_fallida = self.en_bodega and fallo
         self.puede_anular = self.vende and e in ("borrador", "confirmado", "preparado")
         self.puede_cobrar = self.en_finanzas and d["saldo"] > 0
+        self.puede_enlazar = self.cobra and d["pago_en_linea"]
+        self.enlace = ""
         self.siguiente = {
             "borrador": "Al confirmarlo se reserva el stock.",
             "confirmado": "El stock está reservado. Falta prepararlo en bodega.",
@@ -215,6 +219,9 @@ class FichaPedido(Ficha, Sesion):
                 Dato("Repartidor", x["repartidor"] or "Sin repartidor"),
                 Dato("Programado", f"{fecha(x['fecha'])} {x['hora'] or ''}".strip()),
             ]
+        elif d["devuelto"]:
+            # Ahí está escrito por qué no se pudo entregar.
+            self.entrega.append(Dato("Despacho", f"{x['guia']}, ver el motivo", f"/despachos/{x['id']}"))
         self.cuentas = [Dato("Total", pesos(d["total"]))]
         if d["pago"]:
             self.cuentas += [
@@ -238,6 +245,29 @@ class FichaPedido(Ficha, Sesion):
             for n in d["lineas"]
         ]
         self.pagos = [Item(p["medio"], f"{p['folio']}, {fecha(p['fecha'])}", dato=pesos(p["monto"])) for p in d["pagos"]]
+        self.pagos += [
+            Item(
+                f"Webpay, {pesos(w['monto'])}",
+                ", ".join(filter(None, (w["fecha"], w["reembolso_por"] and f"por {w['reembolso_por']}"))),
+                chip=WEBPAY[w["estado"]][0],
+                tono=WEBPAY[w["estado"]][1],
+            )
+            for w in d["webpay"]
+        ]
+
+    @rx.event
+    async def pedir_enlace(self):
+        r = await self._pedir("POST", f"{self.RUTA}{self._datos['id']}/enlace-pago/")
+        if r.salida:
+            return r.salida
+        if not r.ok:
+            return rx.toast.error(r.mensaje)
+        self.enlace = r.datos["enlace"]
+
+    @rx.event
+    def cerrar_enlace(self, abierto: bool):
+        if not abierto:
+            self.enlace = ""
 
     @rx.event
     async def hacer(self, accion: str):
@@ -364,6 +394,38 @@ def por_preparar() -> rx.Component:
     )
 
 
+def _dialogo_enlace() -> rx.Component:
+    F = FichaPedido
+    return rx.dialog.root(
+        rx.dialog.content(
+            rx.dialog.title("Enlace de pago"),
+            rx.dialog.description(
+                "Envíaselo al cliente: paga con tarjeta, sin cuenta, y el pago queda registrado solo.",
+                class_name="ayuda-dialogo",
+            ),
+            rx.el.input(
+                value=F.enlace,
+                read_only=True,
+                class_name="entrada",
+                style={"max_width": "none"},
+                custom_attrs={"aria-label": "Enlace de pago"},
+            ),
+            rx.el.div(
+                boton("Cerrar", claro=True, on_click=F.cerrar_enlace(False)),
+                boton(
+                    "Copiar enlace de pago",
+                    icono="copy",
+                    on_click=[rx.set_clipboard(F.enlace), rx.toast.success("Enlace copiado.")],
+                ),
+                class_name="botones pie-dialogo",
+            ),
+            max_width="520px",
+        ),
+        open=F.enlace != "",
+        on_open_change=F.cerrar_enlace,
+    )
+
+
 @pagina("/pedidos/[id]", "Pedido", "Pedidos", "Todos", [FichaPedido.cargar], [FichaPedido.recargar])
 def ficha() -> rx.Component:
     F = FichaPedido
@@ -398,6 +460,7 @@ def ficha() -> rx.Component:
                     boton_enlace("Editar", rx.Var.create("/pedidos/") + numero + "/editar", claro=True),
                 ),
                 rx.cond(F.puede_cobrar, boton("Registrar pago", claro=True, on_click=FormPago.para_pedido(F.id_pedido))),
+                rx.cond(F.puede_enlazar, boton("Enlace de pago", claro=True, on_click=F.pedir_enlace)),
                 rx.cond(F.puede_programar, boton("Programar despacho", claro=True, on_click=FormDespacho.para_pedido(F.id_pedido))),
                 rx.cond(
                     F.entrega_fallida,
@@ -427,6 +490,7 @@ def ficha() -> rx.Component:
         ),
         dialogo(FormPago),
         dialogo(FormDespacho),
+        _dialogo_enlace(),
     )
 
 

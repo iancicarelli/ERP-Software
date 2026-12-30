@@ -276,7 +276,8 @@ export class InicioService {
     });
     return filas.map((a) => ({
       id: a.id,
-      quien: a.usuario?.nombre || a.usuario?.username || 'Alguien',
+      // Las cuentas no se eliminan: sin usuario, lo hizo un cliente desde su enlace de pago.
+      quien: a.usuario?.nombre || a.usuario?.username || 'Un cliente',
       texto: a.texto,
       ruta: a.ruta,
       fecha: horaLocal(a.fecha),

@@ -250,4 +250,12 @@ describe('clientes, cobranza e importación', () => {
     expect(await ver(a)).toMatchObject({ pagado: 0 });
     expect(await ver(b)).toMatchObject({ pagado: 0 });
   });
+
+  it('con Webpay apagado, que es lo normal, el pago en línea no existe', async () => {
+    const id = await pedido(1);
+    expect(await ver(id)).toMatchObject({ pago_en_linea: false, webpay: [] });
+    expect((await e.como.admin('POST', `/pedidos/${id}/enlace-pago/`)).status).toBe(404);
+    expect((await e.anonimo('GET', '/pagar/x/')).status).toBe(404);
+    expect((await e.anonimo('POST', '/pagar/retorno/', { token_ws: 'x' })).status).toBe(404);
+  });
 });

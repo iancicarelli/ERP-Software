@@ -48,6 +48,12 @@ services:
       AUTH_MODE: ${AUTH_MODE:-strict}
       # Con qué zona horaria se decide qué día es "hoy" y cuándo son las 04:00.
       DASHBOARD_TIMEZONE: ${DASHBOARD_TIMEZONE:-America/Santiago}
+      # Pago en línea: `apagado`, `integracion` (pruebas, sin dinero real) o
+      # `produccion`. Transbank devuelve al cliente a URL_PUBLICA.
+      WEBPAY_AMBIENTE: ${WEBPAY_AMBIENTE:-apagado}
+      WEBPAY_CODIGO_COMERCIO: ${WEBPAY_CODIGO_COMERCIO:-}
+      WEBPAY_LLAVE: ${WEBPAY_LLAVE:-}
+      URL_PUBLICA: ${URL_PUBLICA:-http://localhost:${FRONTEND_PORT:-3000}}
       # La app no las lee: son para `docker compose exec backend npm run
       # prisma:seed`. Sin pasarlas, definir ADMIN_PASSWORD en el .env no
       # tendría ningún efecto al sembrar dentro del contenedor.

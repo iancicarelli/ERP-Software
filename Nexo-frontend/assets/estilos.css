@@ -1301,6 +1301,35 @@ input.entrada:focus-visible {
   max-width: 1080px;
   padding-top: 7vh;
 }
+.entrada.pago {
+  max-width: 520px;
+  padding-top: 5vh;
+}
+.marca-pago {
+  font: 600 30px/1 var(--fuente-titulos);
+  letter-spacing: -0.05em;
+}
+.aviso-prueba {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--arena);
+}
+.resultado {
+  display: grid;
+  gap: 8px;
+  background: var(--rosa);
+}
+.resultado.bien {
+  background: var(--menta);
+}
+.entrada .resultado h2 {
+  margin: 0;
+}
+.detalle-pago dt small {
+  display: block;
+}
 .marca-grande {
   font: 600 64px/1 var(--fuente-titulos);
   letter-spacing: -0.05em;

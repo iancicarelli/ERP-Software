@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { EstadoPedido, Prisma } from '@prisma/client';
+import { EstadoPedido, Pedido, Prisma, Usuario } from '@prisma/client';
 
 import { registrarActividad } from '../actividad/actividad';
 import { AuthenticatedUser, veCostos, VENTAS } from '../auth';
@@ -18,9 +18,10 @@ import {
 } from '../common';
 import { estadoDePago, unicas } from '../compras/compras.service';
 import { numeroDeGuia } from '../despachos/guia';
-import { bloquearCobros, PEDIDOS_VIGENTES, soltarCobros, totalValido, TRANSFERENCIA_VALIDA } from '../finanzas/saldos';
+import { bloquearCobros, cobrosEnCurso, PEDIDOS_VIGENTES, soltarCobros, totalValido, TRANSFERENCIA_VALIDA, WEBPAY_EN_CURSO } from '../finanzas/saldos';
 import { bloquearProductos, reservar } from '../inventario/stock';
 import { PrismaService } from '../prisma/prisma.service';
+import { ConfiguracionWebpay } from '../webpay/configuracion';
 import { CON_RESERVA, exigirPaso } from './estados';
 import { PedidoWriteDto } from './pedido.dto';
 import { descontarPedido, reponerPedido } from './salida';
@@ -35,6 +36,12 @@ const INCLUDE = {
   despacho: { include: { repartidor: NOMBRE } },
   pagos: { orderBy: { id: 'desc' } },
   transferencias: { where: TRANSFERENCIA_VALIDA, orderBy: { id: 'desc' } },
+  // Las aprobadas ya están en `pagos`.
+  webpay: {
+    where: { estado: { in: [...WEBPAY_EN_CURSO, 'reembolsando', 'reembolsada'] } },
+    include: { reembolso_por: NOMBRE },
+    orderBy: { id: 'desc' },
+  },
 } satisfies Prisma.PedidoInclude;
 type Fila = Prisma.PedidoGetPayload<{ include: typeof INCLUDE }>;
 
@@ -62,13 +69,13 @@ export const PENDIENTES: EstadoPedido[] = ['confirmado', 'preparado', 'despachad
 export class PedidosService {
   readonly listado: Listado<Fila>;
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(private readonly prisma: PrismaService, webpay: ConfiguracionWebpay) {
     this.listado = new Listado<Fila>({
       modelo: prisma.pedido,
       filtros: filtros(prisma),
       include: INCLUDE,
       orden: [{ id: 'desc' }],
-      serializar,
+      serializar: (p, usuario) => ({ ...serializar(p, usuario), pago_en_linea: webpay.activo && saldoDe(p) > 0 }),
       totales: async (where) => {
         const { _sum } = await prisma.pedido.aggregate({ where, _sum: { total: true, pagado: true } });
         return { total: _sum.total ?? 0, pagado: _sum.pagado ?? 0 };
@@ -79,11 +86,11 @@ export class PedidosService {
   async crear(dto: PedidoWriteDto, usuario: AuthenticatedUser) {
     const id = await this.enTransaccion(async (tx) => {
       const datos = await this.datos(tx, dto);
-      if (dto.vendedor) await exigirVendedor(tx, dto.vendedor);
+      const vendedor_id = await this.vendedorDe(tx, dto, usuario);
       const pedido = await tx.pedido.create({
         data: {
           ...datos.pedido,
-          vendedor_id: dto.vendedor ?? usuario.id,
+          vendedor_id,
           fecha: hoy(),
           lineas: { create: datos.lineas },
         },
@@ -175,7 +182,7 @@ export class PedidosService {
       await bloquearCobros(tx, id);
       const pedido = await bloquearPedido(tx, id);
       exigirPaso(pedido.estado, 'anulado');
-      exigirSinPagos(pedido);
+      await exigirSinPagos(tx, pedido);
       if (CON_RESERVA.includes(pedido.estado)) {
         await reservar(tx, await tx.lineaPedido.findMany({ where: { pedido_id: id } }), -1);
       }
@@ -197,7 +204,7 @@ export class PedidosService {
       if (pedido.estado !== 'despachado' || despacho?.estado !== 'no_entregado') {
         throw new BadRequestException({ detail: 'Solo se devuelve a bodega un pedido que no se pudo entregar.' });
       }
-      exigirSinPagos(pedido);
+      await exigirSinPagos(tx, pedido);
       await reponerPedido(tx, id, usuario.id);
       await tx.despacho.update({ where: { id: despacho.id }, data: { estado: 'anulado' } });
       await tx.pedido.update({ where: { id }, data: { estado: 'anulado' } });
@@ -215,6 +222,16 @@ export class PedidosService {
       }
       await tx.pedido.delete({ where: { id } });
     });
+  }
+
+  /** El elegido; si no, el del cliente mientras pueda vender; si no, quien lo crea. */
+  private async vendedorDe(tx: Prisma.TransactionClient, dto: PedidoWriteDto, usuario: AuthenticatedUser): Promise<number> {
+    if (dto.vendedor) {
+      await exigirVendedor(tx, dto.vendedor);
+      return dto.vendedor;
+    }
+    const { vendedor } = await tx.cliente.findUniqueOrThrow({ where: { id: dto.cliente }, include: { vendedor: true } });
+    return puedeVender(vendedor) ? vendedor.id : usuario.id;
   }
 
   private async datos(tx: Prisma.TransactionClient, dto: PedidoWriteDto) {
@@ -267,9 +284,12 @@ export class PedidosService {
   }
 }
 
-function exigirSinPagos({ pagado }: { pagado: number }): void {
+async function exigirSinPagos(tx: Prisma.TransactionClient, { id, pagado }: Pedido): Promise<void> {
   if (pagado > 0) {
-    throw new BadRequestException({ detail: 'El pedido tiene pagos asociados. Quítalos antes de anularlo.' });
+    throw new BadRequestException({ detail: 'El pedido tiene pagos asociados. Quítalos o reembólsalos antes de anularlo.' });
+  }
+  if ((await cobrosEnCurso(tx, id)) > 0) {
+    throw new BadRequestException({ detail: 'El cliente está pagando este pedido con Webpay. Espera a que termine.' });
   }
 }
 
@@ -281,9 +301,11 @@ async function clienteActivo(tx: Prisma.TransactionClient, id: number) {
   return cliente;
 }
 
+const puedeVender = (cuenta: Usuario | null): cuenta is Usuario => !!cuenta?.is_active && VENTAS.includes(cuenta.rol);
+
 async function exigirVendedor(tx: Prisma.TransactionClient, id: number): Promise<void> {
   const cuenta = await tx.usuario.findUnique({ where: { id } });
-  if (!cuenta?.is_active || !VENTAS.includes(cuenta.rol)) {
+  if (!puedeVender(cuenta)) {
     throw new BadRequestException({ vendedor: ['Elige un vendedor activo.'] });
   }
 }
@@ -350,6 +372,9 @@ function filtros(prisma: PrismaService): FilterMap {
   };
 }
 
+const saldoDe = (p: Pedido): number =>
+  (PEDIDOS_VIGENTES as readonly string[]).includes(p.estado) ? Math.max(0, p.total - p.pagado) : 0;
+
 function serializar(p: Fila, usuario: AuthenticatedUser): Record<string, unknown> {
   const costos = veCostos(usuario);
   const dia = hoy();
@@ -382,7 +407,7 @@ function serializar(p: Fila, usuario: AuthenticatedUser): Record<string, unknown
     unidades: p.lineas.reduce((s, l) => s + l.cantidad, 0),
     total: p.total,
     pagado: p.pagado,
-    saldo: cobrable ? Math.max(0, p.total - p.pagado) : 0,
+    saldo: saldoDe(p),
     pago: cobrable ? estadoDePago(p.total, p.pagado, p.vencimiento, dia) : null,
     ...(costos && {
       ganancia: cobrable ? p.total - costoTotal : null,
@@ -422,5 +447,12 @@ function serializar(p: Fila, usuario: AuthenticatedUser): Record<string, unknown
         monto: x.monto,
       })),
     ],
+    webpay: p.webpay.map((x) => ({
+      estado: x.estado,
+      orden: x.orden,
+      monto: x.monto,
+      fecha: horaLocal(x.reembolsada_en ?? x.intento_en ?? x.creada_en),
+      reembolso_por: x.reembolso_por?.nombre || x.reembolso_por?.username || null,
+    })),
   };
 }

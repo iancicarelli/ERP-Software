@@ -46,6 +46,8 @@ sequenceDiagram
 Hay límites por visitante: 5 contraseñas equivocadas cada 15 minutos y, en la demo, 10 entradas por hora
 y 240 solicitudes por minuto.
 
+El cliente que paga desde un enlace no inicia sesión: el código del enlace, al azar, solo muestra ese pedido.
+
 ## Qué puede hacer cada rol
 
 Quien autoriza es la API: cada ruta declara sus roles y una ruta sin declarar se rechaza. La interfaz
@@ -62,8 +64,8 @@ flowchart LR
     api --> finanzas["<b>Finanzas</b>"]
 
     admin --> a["Todo lo de los demás<br/>Enviar compras<br/>Eliminar registros<br/>Administrar usuarios y zonas"]
-    vendedor --> v["Clientes y pedidos<br/>Consultar stock, sin costos"]
+    vendedor --> v["Clientes y pedidos<br/>Copiar enlaces de pago<br/>Consultar stock, sin costos"]
     bodega --> b["Productos e inventario, sin costos<br/>Borradores de compra y recepciones<br/>Preparar pedidos y programar despachos"]
     repartidor --> r["Solo sus despachos<br/>Marcar entregas y agregar notas"]
-    finanzas --> f["Pagos, transferencias y deuda<br/>Pagos a proveedores<br/>Métricas, costos y ganancia"]
+    finanzas --> f["Pagos, transferencias y deuda<br/>Enlaces de pago y reembolsos<br/>Pagos a proveedores<br/>Métricas, costos y ganancia"]
 ```

@@ -1,5 +1,6 @@
 import * as Joi from 'joi';
 
+import { INTEGRACION } from '../webpay/transbank';
 import { ZONA_POR_DEFECTO, zonaHorariaValida } from '../common/fechas';
 
 const JWT_SECRET_DE_EJEMPLO = 'cambiar_esto_por_un_secreto_largo_y_aleatorio';
@@ -62,4 +63,39 @@ export const envValidationSchema = Joi.object({
         'DASHBOARD_TIMEZONE tiene que ser una zona horaria IANA válida ' +
         '(por ejemplo "America/Santiago").',
     }),
+
+  // ── Pago en línea con Webpay ──────────────────────────────────────────────
+  // `integracion` es el ambiente de pruebas de Transbank: la API es la real y el
+  // dinero no. Usa las credenciales públicas de Transbank, así que no pide nada.
+  // `produccion` cobra de verdad: exige las propias y nunca va con la demo.
+  WEBPAY_AMBIENTE: Joi.string()
+    .empty('')
+    .valid('apagado', 'integracion', 'produccion')
+    .default('apagado')
+    .when('AUTH_MODE', {
+      is: 'demo',
+      then: Joi.invalid('produccion').messages({ 'any.invalid': 'La demo no admite WEBPAY_AMBIENTE=produccion.' }),
+    }),
+  WEBPAY_CODIGO_COMERCIO: Joi.string().empty('').when('WEBPAY_AMBIENTE', {
+    is: 'produccion',
+    then: Joi.string().pattern(/^\d{12}$/).pattern(/^5970555/, { invert: true }).required().messages({
+      'string.pattern.base': 'WEBPAY_CODIGO_COMERCIO debe tener 12 dígitos.',
+      'string.pattern.invert.base': 'WEBPAY_CODIGO_COMERCIO es de pruebas: en producción va el propio.',
+    }),
+  }),
+  WEBPAY_LLAVE: Joi.string().empty('').when('WEBPAY_AMBIENTE', {
+    is: 'produccion',
+    then: Joi.string().min(32).invalid(INTEGRACION.llave).insensitive().required().messages({
+      'any.invalid': 'WEBPAY_LLAVE es la de pruebas: en producción va la propia.',
+    }),
+  }),
+  // Donde el cliente abre la aplicación. De ahí salen el enlace de pago y la
+  // dirección a la que Transbank lo devuelve.
+  URL_PUBLICA: Joi.string()
+    .empty('')
+    .uri({ scheme: ['http', 'https'] })
+    .when('WEBPAY_AMBIENTE', { is: 'integracion', then: Joi.required() })
+    .when('WEBPAY_AMBIENTE', { is: 'produccion', then: Joi.string().uri({ scheme: 'https' }).required() }),
+  // Solo en desarrollo, donde Reflex atiende el retorno en otro puerto.
+  URL_RETORNO: Joi.string().empty('').uri({ scheme: ['http', 'https'] }),
 });

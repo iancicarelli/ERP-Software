@@ -5,7 +5,7 @@
 #   docker compose up -d --build
 #
 # Ningún puerto queda abierto en el servidor. El proxy llega al frontend por la
-# red `proxy-nexo`; la base y la API solo existen en la red interna.
+# red `proxy-nexo`; a la base y a la API solo se llega por la red interna.
 # ============================================================================
 name: nexo
 
@@ -46,6 +46,12 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en deploy/.env}
       AUTH_MODE: ${AUTH_MODE:-demo}
       DASHBOARD_TIMEZONE: ${DASHBOARD_TIMEZONE:-America/Santiago}
+      # Pago en línea: `apagado`, `integracion` (pruebas, sin dinero real) o
+      # `produccion`. Transbank devuelve al cliente a URL_PUBLICA.
+      WEBPAY_AMBIENTE: ${WEBPAY_AMBIENTE:-apagado}
+      WEBPAY_CODIGO_COMERCIO: ${WEBPAY_CODIGO_COMERCIO:-}
+      WEBPAY_LLAVE: ${WEBPAY_LLAVE:-}
+      URL_PUBLICA: ${URL_PUBLICA:-https://nexo.testarossa.cl}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -64,7 +70,7 @@ services:
       retries: 5
       # Incluye migrar y sembrar la primera vez.
       start_period: 90s
-    networks: [interna]
+    networks: [interna, salida]
     mem_limit: 512m
     logging: *registros
 
@@ -102,8 +108,10 @@ volumes:
 
 networks:
   interna:
-    # Sin salida a internet: ni la base ni la API la necesitan.
+    # Sin salida a internet: la base no la necesita.
     internal: true
+  # Solo para que la API llame a Transbank. No abre ningún puerto.
+  salida:
   proxy:
     # La crea el proyecto del proxy.
     name: proxy-nexo

@@ -41,6 +41,10 @@ cada transferencia. Cargar dos veces lo mismo no duplica.
 
 ![Transferencias con su banco, pedido, monto y estado](screenshots/transferencias.png)
 
+**Pagar un pedido en línea, en modo de prueba.** Desde el pedido se copia un enlace; el cliente lo abre sin
+cuenta y paga con Webpay, y el saldo se actualiza solo. Usa el ambiente de pruebas de Transbank: **no cobra
+dinero real**. Viene apagado y se activa en la configuración.
+
 **Ver cómo va el negocio.** Ventas, ganancia, productos, bodega, entregas y deuda, comparados con el
 período anterior.
 
@@ -56,6 +60,8 @@ período anterior.
 | Compras | Sí | No | Preparar y recibir | No | Solo ver |
 | Despachos | Sí | Solo ver | Programar | Solo los suyos | No |
 | Pagos y transferencias | Sí | No | No | No | Sí |
+| Copiar el enlace de pago de un pedido | Sí | Sí | No | No | Sí |
+| Reembolsar un pago en línea | Sí | No | No | No | Sí |
 | Costos, ganancia y métricas | Sí | No | No | No | Sí |
 | Eliminar registros y administrar cuentas | Sí | No | No | No | No |
 
@@ -67,6 +73,7 @@ período anterior.
 | **NestJS** (TypeScript) | La parte que no se ve: aplica las reglas, los permisos y entrega los datos |
 | **PostgreSQL** | Guardar la información |
 | **Prisma** | Comunicar el sistema con la base de datos y registrar sus cambios de estructura |
+| **Webpay Plus** (Transbank) | Pagar un pedido con tarjeta, en su ambiente de pruebas |
 | **Docker** | Levantar todo con un comando, igual en cualquier computador |
 | **Jest** | Comprobar automáticamente que las reglas se cumplan |
 | **GitHub Actions** | Repetir esas comprobaciones en cada cambio |
@@ -81,6 +88,10 @@ período anterior.
 - **Importación que se puede repetir.** Los pagos y las transferencias se identifican por una clave
   natural: reimportar actualiza, un error en una fila cancela el lote y el cliente asignado a mano se
   conserva.
+- **Pagos en línea que no se pierden ni se duplican.** Antes de confirmar con Transbank se aparta el saldo, sin
+  dejar filas bloqueadas mientras responde. Si la conexión se corta justo después de cobrar, Nexo le pregunta
+  a Transbank cómo terminó. Los tests simulan esos cortes, dos pestañas pagando lo mismo y anular el pedido
+  a mitad del pago.
 - **Costos que no se filtran.** El costo, el margen y la ganancia se quitan en la API según el rol, no en la
   pantalla.
 - **Permisos que no se olvidan.** Una ruta sin rol declarado se rechaza, y un test compara todas las rutas
@@ -92,7 +103,7 @@ período anterior.
 - **"Hoy" significa hoy en Chile.** Ventas, vencimientos y entregas usan el día local aunque el servidor
   esté en UTC.
 
-El backend tiene 349 tests automáticos: 277 aislados y 72 contra una base PostgreSQL real. Los
+El backend tiene 379 tests automáticos: 280 aislados y 99 contra una base PostgreSQL real. Los
 [diagramas](diagrams/README.md) muestran la arquitectura, los datos, los roles y el ciclo completo.
 
 ## Estado actual y limitaciones
@@ -106,6 +117,8 @@ El ciclo completo funciona de punta a punta. Conviene saber:
 - **Una sola bodega y cantidades enteras.** No maneja números de serie, garantías ni
   devoluciones de algo ya entregado. Lo que no se pudo entregar sí vuelve a bodega.
 - **Un pago se asocia a un solo pedido.**
+- **El pago en línea solo se ha probado en el ambiente de pruebas de Transbank.** Cobrar de verdad exige un
+  contrato propio con ellos. Se paga el saldo completo y se reembolsa completo.
 - **La interfaz no tiene tests automáticos.**
 - **Los límites de uso se guardan en memoria**, así que supone un solo servidor de API.
 

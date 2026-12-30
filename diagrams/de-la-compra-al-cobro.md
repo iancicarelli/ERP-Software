@@ -66,3 +66,38 @@ sequenceDiagram
     F->>N: Asocia el pago al pedido
     N->>N: Actualiza el saldo y la deuda
 ```
+
+## Pago en línea
+
+El cliente paga desde un enlace, sin cuenta. Usa el ambiente de pruebas de Transbank: no se cobra dinero real.
+El pago solo existe cuando Nexo lo confirma; lo que nadie confirma, Transbank no lo cobra.
+
+```mermaid
+sequenceDiagram
+    actor C as Cliente
+    participant N as Nexo
+    participant T as Transbank
+
+    C->>N: Abre el enlace del pedido
+    C->>N: Pagar con Webpay
+    N->>T: Crea la transacción por el saldo
+    N-->>C: Lo envía al formulario
+    C->>T: Tarjeta y clave del banco
+    T-->>C: Lo devuelve a Nexo
+    alt Pagó
+        N->>N: ¿El pedido sigue vigente y con ese saldo? Lo aparta
+        N->>T: Confirma
+        alt Responde
+            T-->>N: Aprobada o rechazada, con monto y orden
+        else Se corta
+            N->>T: Consulta cómo quedó, hasta saberlo
+        end
+        N->>N: Aprobada: crea el pago y actualiza el saldo
+    else Anuló o se le acabó el tiempo
+        N->>N: No confirma nada
+    end
+    N-->>C: Muestra el resultado
+```
+
+Finanzas o el administrador pueden reembolsar el total. El pago sale del saldo y en el pedido queda quién lo
+reembolsó y cuándo.

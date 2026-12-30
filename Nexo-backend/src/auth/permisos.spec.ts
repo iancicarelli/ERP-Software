@@ -34,6 +34,9 @@ const ESPERADO: Record<string, string> = {
   'GET health': 'público',
   'GET demo/perfiles': 'público',
   'POST demo/entrar': 'público',
+  'GET pagar/:codigo': 'público',
+  'POST pagar/:codigo/iniciar': 'público',
+  'POST pagar/retorno': 'público',
 
   'GET inicio': TODOS,
   'GET metricas/:seccion': FINANZAS,
@@ -101,6 +104,7 @@ const ESPERADO: Record<string, string> = {
   'POST pedidos/:id/accion preparar': BODEGA,
   'POST pedidos/:id/accion entregar': BODEGA,
   'POST pedidos/:id/accion devolver': BODEGA,
+  'POST pedidos/:id/enlace-pago': CLIENTES,
 
   'GET despachos': REPARTO,
   'GET despachos/all-ids': REPARTO,
@@ -122,6 +126,7 @@ const ESPERADO: Record<string, string> = {
   'GET pagos/:id/sugerencias': FINANZAS,
   'PATCH pagos/:id': FINANZAS,
   'DELETE pagos/:id': ADMIN,
+  'POST pagos/:id/reembolso': FINANZAS,
 
   'GET transferencias': FINANZAS,
   'GET transferencias/all-ids': FINANZAS,

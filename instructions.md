@@ -6,6 +6,7 @@ Las claves que aparecen aquí son solo para desarrollo local. No sirven para un 
 
 - [Requisitos](#requisitos)
 - [Primera vez](#primera-vez)
+- [Probar el pago en línea](#probar-el-pago-en-línea)
 - [Segunda vez en adelante](#segunda-vez-en-adelante)
 - [Sin Docker](#sin-docker)
 - [Direcciones](#direcciones)
@@ -85,6 +86,47 @@ ADMIN_PASSWORD=una-clave-propia
 Para una segunda instalación junto a la demo, usa otra copia de la carpeta con otros puertos y otro
 nombre: `COMPOSE_PROJECT_NAME=mi-empresa` en su `.env`.
 
+## Probar el pago en línea
+
+Usa el ambiente de pruebas de Transbank: el formulario es el real y **no se cobra dinero**. Viene apagado.
+Necesita internet, pero no una cuenta ni claves.
+
+1. **Activarlo.** En el `.env`, cambia esta línea y vuelve a levantar:
+
+   ```
+   WEBPAY_AMBIENTE=integracion
+   ```
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+   Resultado: los contenedores quedan `Healthy`.
+
+2. **Copiar el enlace.** Entra como Administrador, Vendedor o Finanzas, abre un pedido confirmado que tenga
+   saldo y presiona **Enlace de pago**.
+
+   Resultado: una dirección que empieza con `http://localhost:3000/pagar/`.
+
+3. **Pagar.** Abre el enlace en una ventana de incógnito y presiona **Pagar con Webpay**. Usa los datos de
+   prueba que muestra la página:
+
+   | Dato | Valor |
+   |---|---|
+   | Tarjeta | VISA 4051 8856 0044 6623 |
+   | CVV y vencimiento | 123 y cualquier fecha futura |
+   | RUT y clave del banco | 11.111.111-1 y 123 |
+
+   Resultado: el banco de prueba deja elegir entre aceptar y rechazar. Si aceptas, vuelves a Nexo con "Pago
+   recibido" y el pedido queda pagado.
+
+4. **Reembolsar.** Como Finanzas o Administrador, abre el pago en **Finanzas** y presiona **Reembolsar**.
+
+   Resultado: el pago desaparece y el pedido vuelve a tener saldo.
+
+Si abres Nexo desde otra dirección, por ejemplo la IP del computador, escríbela en `URL_PUBLICA`: ahí vuelve
+el cliente después de pagar.
+
 ## Segunda vez en adelante
 
 Desde la carpeta del proyecto:
@@ -152,6 +194,9 @@ Necesitas además **Node 22** y **Python 3.11**, y el `.env` de la raíz ya crea
    PORT=3001
    ```
 
+   Para probar el pago en línea agrega `WEBPAY_AMBIENTE=integracion`, `URL_PUBLICA=http://localhost:3000` y
+   `URL_RETORNO=http://localhost:8000`.
+
 3. **Instalar y arrancar el backend.**
 
    ```bash
@@ -194,7 +239,7 @@ activado). Se detienen con `Ctrl` + `C`. Para levantar solo uno de los dos, omit
 | API | http://localhost:3001/api |
 | Estado de la API | http://localhost:3001/api/health |
 | Base de datos | `localhost:5433` |
-| Conexión interna de la interfaz | http://localhost:8000 (no se abre en el navegador) |
+| Conexión interna de la interfaz | http://localhost:8000 (no se abre a mano; por ahí vuelve también el pago en línea) |
 
 Los puertos se cambian en `.env`: `FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_HOST_PORT` y
 `REFLEX_BACKEND_PORT`. Si cambias `BACKEND_PORT`, cambia también el puerto dentro de `API_BASE_URL`.
@@ -221,6 +266,8 @@ En modo strict, las demás cuentas las crea el administrador en **Usuarios**, de
 | Entra y vuelve a `/login` | Quedó una sesión vieja en el navegador. Borra los datos del sitio o usa una ventana de incógnito |
 | "Credenciales incorrectas" con el administrador | La base se creó con otra contraseña en `ADMIN_PASSWORD`. Cambiar el `.env` después no la modifica |
 | Las pantallas abren vacías o con error | El backend no está arriba: revisa `docker compose ps` |
+| "Webpay no está respondiendo" | Transbank no contestó, o el equipo no tiene internet. Intenta de nuevo en unos minutos |
+| La tarjeta de prueba no pasa | El formulario falla si se completa muy rápido o pegando los datos. Escríbelos a mano |
 | Las llamadas a la API no aparecen en el navegador | Es normal: las hace el servidor de la interfaz. Míralas con `docker compose logs -f backend` |
 
 ## Publicar en un servidor

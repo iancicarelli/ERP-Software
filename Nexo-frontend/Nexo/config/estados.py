@@ -34,6 +34,13 @@ COBRO = {
     "sin_cliente": ("Sin cliente", "rosa"),
     "rechazada": ("Rechazada", "linea"),
 }
+# Un pago en línea que no está, o ya no está, entre los pagos del pedido.
+WEBPAY = {
+    "confirmando": ("Por confirmar", "arena"),
+    "por_revisar": ("Por confirmar", "arena"),
+    "reembolsando": ("Reembolso por confirmar", "arena"),
+    "reembolsada": ("Reembolsado", "linea"),
+}
 MOVIMIENTO = {
     "entrada": ("Entrada", "menta"),
     "salida": ("Salida", "cielo"),

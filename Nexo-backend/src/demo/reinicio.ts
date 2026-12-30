@@ -8,7 +8,7 @@ import { DatosDemo, generarDatos } from './generador';
 
 /** Todo lo que se vacía. `usuarios` no: sus sesiones siguen abiertas. */
 const TABLAS = [
-  'actividades', 'movimientos_stock', 'pagos_proveedor', 'lineas_recepcion', 'recepciones', 'lineas_compra',
+  'transacciones_webpay', 'actividades', 'movimientos_stock', 'pagos_proveedor', 'lineas_recepcion', 'recepciones', 'lineas_compra',
   'compras', 'notas_despacho', 'despachos', 'pagos', 'transferencias', 'lineas_pedido', 'pedidos', 'direcciones',
   'clientes', 'productos', 'categorias', 'proveedores', 'sectores', 'zonas',
 ];

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { EstadoWebpay, Prisma } from '@prisma/client';
 
 import { INT4_MAX } from '../common/enteros';
 
@@ -47,13 +47,29 @@ export async function pedidoPorCobrar(
   if (!(PEDIDOS_VIGENTES as readonly string[]).includes(pedido.estado)) {
     throw new BadRequestException({ pedido: ['El pedido no está confirmado.'] });
   }
-  const saldo = Math.max(0, pedido.total - pedido.pagado);
+  const en_curso = await cobrosEnCurso(tx, id);
+  const saldo = Math.max(0, pedido.total - pedido.pagado - en_curso);
+  if (monto > saldo && en_curso > 0) {
+    throw new BadRequestException({ pedido: ['Hay un pago con Webpay confirmándose. Espera un momento.'] });
+  }
   if (monto > saldo) {
     throw new BadRequestException({
       pedido: [`El monto supera lo que falta por cobrar: $${saldo.toLocaleString('es-CL')}.`],
     });
   }
   return pedido;
+}
+
+/** Webpay ya los está confirmando: esa plata puede haber entrado aunque todavía no esté en `pagado`. */
+export const WEBPAY_EN_CURSO: EstadoWebpay[] = ['confirmando', 'por_revisar'];
+
+/** Lo que Webpay está cobrando de un pedido. Llamarla con el pedido ya bloqueado. */
+export async function cobrosEnCurso(tx: Prisma.TransactionClient, pedido_id: number): Promise<number> {
+  const { _sum } = await tx.transaccionWebpay.aggregate({
+    where: { pedido_id, estado: { in: WEBPAY_EN_CURSO } },
+    _sum: { monto: true },
+  });
+  return _sum.monto ?? 0;
 }
 
 /**
@@ -63,6 +79,7 @@ export async function pedidoPorCobrar(
 export async function bloquearCobros(tx: Prisma.TransactionClient, pedido_id: number): Promise<void> {
   await tx.$queryRaw`SELECT id FROM pagos WHERE pedido_id = ${pedido_id} ORDER BY id FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM transferencias WHERE pedido_id = ${pedido_id} ORDER BY id FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM transacciones_webpay WHERE pedido_id = ${pedido_id} ORDER BY id FOR UPDATE`;
 }
 
 /**

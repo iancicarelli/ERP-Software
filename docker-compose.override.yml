@@ -20,6 +20,9 @@ services:
       target: dev
     environment:
       NODE_ENV: development
+      # En desarrollo la vuelta de Webpay la atiende Reflex en su propio puerto;
+      # en producción va todo por el mismo.
+      URL_RETORNO: ${URL_RETORNO:-http://localhost:${REFLEX_BACKEND_PORT:-8000}}
     ports:
       - "${BACKEND_PORT:-3001}:${BACKEND_PORT:-3001}"
     volumes:
