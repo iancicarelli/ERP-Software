@@ -38,6 +38,12 @@ async function bootstrap(): Promise<void> {
   // Se deja explícito para que nadie lo active por accidente.
   app.set('strict routing', false);
 
+  // ── IP del visitante ──────────────────────────────────────────────────────
+  // La API la llama el servidor de Reflex, que reenvía la IP del navegador en
+  // `X-Forwarded-For`. Solo se le cree a la red interna: desde afuera, cualquiera
+  // podría escribir ese encabezado y saltarse los límites por IP.
+  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
+
   // Paginación, validación y errores con forma DRF (Fase 2). Ver
   // `common/drf-layer.ts`.
   configureDrfLayer(app);

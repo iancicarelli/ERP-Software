@@ -54,6 +54,7 @@ function toDrfPage<T>(
     count: payload.count,
     next: page < totalPages ? pageUrl(request, page + 1) : null,
     previous: page > 1 ? pageUrl(request, page - 1) : null,
+    ...(payload.totales && { totales: payload.totales }),
     results: payload.results,
   };
 }

@@ -13,17 +13,17 @@ sequenceDiagram
     participant A as API (NestJS)
     participant D as Base de datos
 
-    P->>F: Usuario y contraseña
-    F->>A: POST /api/token/
-    A->>D: Busca el usuario y compara la contraseña
-    alt Datos incorrectos o cuenta desactivada
-        A-->>F: 401
-        F-->>P: "Credenciales incorrectas"
-    else Datos correctos
-        A->>D: Crea la sesión
-        A-->>F: Token de acceso y de renovación
-        F-->>P: Dashboard (el técnico va a sus órdenes)
+    alt Instalación real
+        P->>F: Usuario y contraseña
+        F->>A: POST /api/token/
+        A->>D: Compara la contraseña
+    else Demo
+        P->>F: Elige un perfil
+        F->>A: POST /api/demo/entrar/
     end
+    A->>D: Crea la sesión
+    A-->>F: Token de acceso y de renovación
+    F-->>P: Inicio
 
     P->>F: Abre una pantalla
     F->>A: GET con el token de acceso
@@ -34,7 +34,6 @@ sequenceDiagram
         A-->>F: 401
         F->>A: POST /api/token/refresh/
         alt La sesión sigue abierta
-            A->>D: Cambia el token de renovación
             A-->>F: Tokens nuevos
             F->>A: Repite la solicitud
         else La sesión se cerró
@@ -44,8 +43,8 @@ sequenceDiagram
     end
 ```
 
-Con `AUTH_MODE=demo` se puede entrar sin usuario: cada visitante recibe 15 minutos o 300 solicitudes
-y después se le pide iniciar sesión.
+Hay límites por visitante: 5 contraseñas equivocadas cada 15 minutos y, en la demo, 10 entradas por hora
+y 240 solicitudes por minuto.
 
 ## Qué puede hacer cada rol
 
@@ -57,15 +56,14 @@ flowchart LR
     api{{La API revisa el rol<br/>en cada solicitud}}
 
     api --> admin["<b>Administrador</b>"]
-    api --> finanzas["<b>Finanzas</b>"]
     api --> vendedor["<b>Vendedor</b>"]
-    api --> tecnico["<b>Técnico</b>"]
+    api --> bodega["<b>Bodega</b>"]
+    api --> repartidor["<b>Repartidor</b>"]
+    api --> finanzas["<b>Finanzas</b>"]
 
-    admin --> a["Todo lo que hacen los demás<br/>Eliminar registros<br/>Administrar usuarios"]
-    finanzas --> f["Ver todos los módulos<br/>Importar pagos y transferencias<br/>Asignar cliente y generar vouchers<br/>Exportar CSV"]
-    vendedor --> v["Ver todos los módulos<br/>Crear y editar clientes, direcciones,<br/>servicios y órdenes"]
-    tecnico --> t["Ver clientes, direcciones y servicios<br/>Ver solo sus órdenes y actualizar<br/>estado, fechas, observación y notas"]
+    admin --> a["Todo lo de los demás<br/>Enviar compras<br/>Eliminar registros<br/>Administrar usuarios y zonas"]
+    vendedor --> v["Clientes y pedidos<br/>Consultar stock, sin costos"]
+    bodega --> b["Productos e inventario, sin costos<br/>Borradores de compra y recepciones<br/>Preparar pedidos y programar despachos"]
+    repartidor --> r["Solo sus despachos<br/>Marcar entregas y agregar notas"]
+    finanzas --> f["Pagos, transferencias y deuda<br/>Pagos a proveedores<br/>Métricas, costos y ganancia"]
 ```
-
-"Todos los módulos" no incluye la administración de usuarios, que es solo del administrador. El técnico
-no ve el dashboard, los pagos ni las transferencias.

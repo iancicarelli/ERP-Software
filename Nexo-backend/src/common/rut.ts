@@ -146,3 +146,20 @@ export function clienteIdDeRut(
 
   return null;
 }
+
+/**
+ * Si el dígito verificador corresponde. `null` cuando no tiene forma de RUT.
+ * Solo sirve para avisar: un RUT con el dígito incorrecto se guarda igual.
+ */
+export function digitoVerificadorCorrecto(rut: string): boolean | null {
+  const partes = partirRut(rut);
+  if (!partes) return null;
+
+  let suma = 0;
+  [...partes.cuerpo].reverse().forEach((digito, i) => {
+    suma += Number(digito) * (2 + (i % 6));
+  });
+  const resto = 11 - (suma % 11);
+  const esperado = resto === 11 ? '0' : resto === 10 ? 'K' : String(resto);
+  return esperado === partes.dv;
+}

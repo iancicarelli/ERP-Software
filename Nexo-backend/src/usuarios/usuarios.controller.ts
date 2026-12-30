@@ -9,7 +9,7 @@ import {
   Post,
 } from '@nestjs/common';
 
-import { AuthenticatedUser, CurrentUser, Roles, SinDemo } from '../auth';
+import { AuthenticatedUser, CurrentUser, Roles } from '../auth';
 import { IdPipe, paginated, Pagination, PaginationParams } from '../common';
 import { PasswordDto, UsuarioCreateDto, UsuarioUpdateDto } from './dto/usuario.dto';
 import { UsuariosService } from './usuarios.service';
@@ -21,7 +21,6 @@ import { UsuariosService } from './usuarios.service';
  * desactiva.
  */
 @Roles('admin')
-@SinDemo()
 @Controller('usuarios')
 export class UsuariosController {
   constructor(private readonly usuarios: UsuariosService) {}

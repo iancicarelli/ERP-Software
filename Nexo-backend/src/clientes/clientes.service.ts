@@ -1,357 +1,186 @@
-import { Readable } from 'node:stream';
-
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { registrarActividad } from '../actividad/actividad';
+import { AuthenticatedUser } from '../auth';
 import {
-  aFecha,
-  csvComoStream,
-  diaDeCalendarioEn,
-  FilterEngine,
-  lotesOrdenados,
-  mergeCountClauses,
-  PaginationParams,
-  RawQuery,
-  resolveCountFilters,
+  borrarOExplicar,
+  columna,
+  digitoVerificadorCorrecto,
+  hoy,
+  Listado,
+  soloFecha,
+  traducirErrorDePrisma,
   vacioANull,
 } from '../common';
+import { PEDIDOS_VIGENTES } from '../finanzas/saldos';
 import { PrismaService } from '../prisma/prisma.service';
-import { sumaDeServiciosActivos } from '../servicios/monto-total';
-import { COLUMNAS_CSV_CLIENTES } from './clientes.csv';
-import { CLIENTE_FILTERS } from './clientes.filters';
-import { CLIENTE_INCLUDE, serializarCliente } from './clientes.serializer';
+import { filtrosDeClientes } from './clientes.filters';
 import { ClienteWriteDto } from './dto/cliente.dto';
 
-/**
- * ============================================================================
- * Clientes — Fase 5
- * ----------------------------------------------------------------------------
- * El módulo más grande, y el primero que ejecuta el `FilterEngine` contra la
- * base de verdad (hasta acá solo corría contra fixtures).
- * ============================================================================
- */
+const INCLUDE = {
+  vendedor: { select: { username: true, nombre: true } },
+  direcciones: {
+    include: { sector: true },
+    orderBy: [{ principal: 'desc' }, { id: 'asc' }],
+  },
+} satisfies Prisma.ClienteInclude;
+type Fila = Prisma.ClienteGetPayload<{ include: typeof INCLUDE }>;
+
+export const COLUMNAS_CLIENTES = [
+  columna('RUT', 'rut'),
+  columna('Tipo', 'tipo'),
+  columna('Nombre o razón social', 'nombre'),
+  columna('Giro', 'giro'),
+  columna('Contacto', 'contacto'),
+  columna('Correo', 'email'),
+  columna('Teléfono', 'tel'),
+  columna('Comuna', 'comuna'),
+  columna('Vendedor', 'vendedor_str'),
+  columna('Pedidos', 'pedidos'),
+  columna('Comprado en el año', 'comprado'),
+  columna('Último pedido', 'ultimo_pedido'),
+  columna('Deuda', 'deuda'),
+  columna('Deuda vencida', 'vencida'),
+  columna('Días para pagar', 'condicion_pago'),
+];
+
+interface Resumen {
+  cliente_id: number;
+  pedidos: number;
+  comprado: number;
+  ultimo: Date | null;
+  ultimo_id: number | null;
+  deuda: number;
+  vencida: number;
+}
+
 @Injectable()
 export class ClientesService {
-  private readonly engine = new FilterEngine(CLIENTE_FILTERS);
+  readonly listado: Listado<Fila>;
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
-  ) {}
-
-  /**
-   * Listado paginado. Devuelve la tupla `[count, resultados]`.
-   *
-   * El orden es `id desc` —el más nuevo primero— y es **obligatorio que haya
-   * alguno**: sin `orderBy`, Postgres no garantiza el mismo orden entre dos
-   * consultas y la paginación podría repetir u omitir filas al cambiar de
-   * página. El frontend no expone ningún control de orden.
-   */
-  async listar(
-    query: RawQuery,
-    { skip, take }: PaginationParams,
-  ): Promise<[number, Record<string, unknown>[]]> {
-    const where = await this.construirWhere(query);
-
-    const [count, filas] = await this.prisma.$transaction([
-      this.prisma.cliente.count({ where }),
-      this.prisma.cliente.findMany({
-        where,
-        include: CLIENTE_INCLUDE,
-        orderBy: { id: 'desc' },
-        skip,
-        take,
+  constructor(private readonly prisma: PrismaService) {
+    this.listado = new Listado<Fila>({
+      modelo: prisma.cliente,
+      filtros: filtrosDeClientes(prisma),
+      include: INCLUDE,
+      orden: [{ nombre: 'asc' }, { id: 'asc' }],
+      serializar: (c) => ({
+        id: c.id,
+        rut: c.rut,
+        rut_correcto: digitoVerificadorCorrecto(c.rut),
+        tipo: c.tipo,
+        nombre: c.nombre,
+        giro: c.giro,
+        contacto: c.contacto,
+        email: c.email,
+        tel: c.tel,
+        condicion_pago: c.condicion_pago,
+        vendedor: c.vendedor_id,
+        vendedor_str: c.vendedor?.nombre || c.vendedor?.username || null,
+        activo: c.activo,
+        notas: c.notas,
+        fecha_creacion: soloFecha(c.fecha_creacion),
+        comuna: c.direcciones[0]?.sector?.sector ?? null,
+        direcciones: c.direcciones.length,
       }),
-    ]);
-
-    return [count, filas.map(serializarCliente)];
-  }
-
-  /**
-   * `GET /api/clientes/all-ids/` — todos los ids que matchean los filtros
-   * activos, sin paginar (ROADMAP §3.8).
-   *
-   * Usa el MISMO `where` que el listado: si divergieran, "seleccionar todo"
-   * marcaría clientes que el usuario no está viendo.
-   */
-  async todosLosIds(query: RawQuery): Promise<number[]> {
-    const where = await this.construirWhere(query);
-
-    const filas = await this.prisma.cliente.findMany({
-      where,
-      select: { id: true },
-      orderBy: { id: 'desc' },
-    });
-
-    return filas.map((fila) => fila.id);
-  }
-
-  async obtener(id: number): Promise<Record<string, unknown>> {
-    const cliente = await this.prisma.cliente.findUnique({
-      where: { id },
-      include: CLIENTE_INCLUDE,
-    });
-
-    if (!cliente) throw new NotFoundException('No encontrado.');
-
-    return serializarCliente(cliente);
-  }
-
-  async crear(dto: ClienteWriteDto): Promise<Record<string, unknown>> {
-    try {
-      const cliente = await this.prisma.cliente.create({
-        data: {
-          ...aDatosPrisma(dto),
-          fecha_creacion: diaDeCalendarioEn(this.config.get<string>('DASHBOARD_TIMEZONE')),
-        },
-        include: CLIENTE_INCLUDE,
-      });
-      return serializarCliente(cliente);
-    } catch (error) {
-      throw traducirErrorDePrisma(error);
-    }
-  }
-
-  /**
-   * PUT. Los campos ausentes NO se resetean: Prisma ignora `undefined`, así
-   * que un cliente que mande medio payload solo toca esa mitad. El frontend
-   * manda el objeto entero en cada guardado, así que en la práctica es un
-   * reemplazo completo.
-   *
-   * **`monto_total` se recalcula acá** (D6). No sale del payload —el DTO ya no
-   * lo declara— sino de la suma de los servicios activos, y viaja en el mismo
-   * `update` que el resto de los campos para no hacer dos escrituras sobre la
-   * misma fila. Efecto útil: guardar la ficha corrige un `monto_total` que
-   * hubiera quedado desincronizado, así que no hace falta un backfill.
-   */
-  async actualizar(
-    id: number,
-    dto: ClienteWriteDto,
-  ): Promise<Record<string, unknown>> {
-    await this.existeOFalla(id);
-
-    try {
-      const cliente = await this.prisma.$transaction(async (tx) => {
-        const monto_total = await sumaDeServiciosActivos(tx, id);
-
-        return tx.cliente.update({
-          where: { id },
-          data: { ...aDatosPrisma(dto), monto_total },
-          include: CLIENTE_INCLUDE,
+      completar: (filas) => this.conResumen(filas),
+      totales: async (where) => {
+        const { _sum } = await prisma.pedido.aggregate({
+          where: { cliente: where, estado: { in: [...PEDIDOS_VIGENTES] } },
+          _sum: { total: true, pagado: true },
         });
-      });
-
-      return serializarCliente(cliente);
-    } catch (error) {
-      throw traducirErrorDePrisma(error);
-    }
-  }
-
-  /**
-   * DELETE → 204. **Es destructivo en cascada**: el schema borra con el cliente
-   * sus direcciones y sus servicios (`onDelete: Cascade`), y deja en `null` la
-   * referencia en órdenes, pagos y transferencias (`SetNull`), que sobreviven
-   * huérfanos.
-   *
-   * No estaba en el ROADMAP, pero el botón existe en la UI y llama a este
-   * endpoint (`ClientDetailState.delete_entity`, `pages/.../client_detail.py`):
-   * sin él, el usuario aprieta "Eliminar" y recibe un 404 sin explicación.
-   */
-  async eliminar(id: number): Promise<void> {
-    await this.existeOFalla(id);
-    await this.prisma.cliente.delete({ where: { id } });
-  }
-
-  /**
-   * `sumar_montos_deuda_action` — ROADMAP §3.9.
-   *
-   * Una sola consulta de agregación: `SUM(monto_total)`, `SUM(deuda)` y
-   * `COUNT(*)` sobre los ids seleccionados. No se traen las filas: sumar en
-   * Node 10.000 clientes para mostrar dos números sería traer 10.000 filas al
-   * pedo.
-   *
-   * ⚠️ **Suma sobre `selected_ids`, no sobre los filtros activos.** Es el
-   * contrato: el frontend manda ids y el usuario puede haber destildado alguno
-   * después de "seleccionar todo". Los ids que no existen (borrados por otra
-   * sesión entre la selección y el clic) simplemente no suman, y por eso
-   * `cantidad_clientes` sale del COUNT y no de `selected_ids.length`: informa
-   * lo que REALMENTE se sumó.
-   */
-  async sumarMontosYDeuda(ids: number[]): Promise<Record<string, unknown>> {
-    const resumen = await this.prisma.cliente.aggregate({
-      where: { id: { in: ids } },
-      _sum: { monto_total: true, deuda: true },
-      _count: { _all: true },
+        return { por_cobrar: (_sum.total ?? 0) - (_sum.pagado ?? 0) };
+      },
     });
-
-    const cantidad_clientes = resumen._count._all;
-
-    return {
-      // `_sum` viene en `null` cuando no matcheó ninguna fila. El frontend
-      // declara estos tres como enteros pelados: un `null` los rompería.
-      suma_monto_total: resumen._sum.monto_total ?? 0,
-      suma_deuda: resumen._sum.deuda ?? 0,
-      cantidad_clientes,
-      message: mensajeDeSuma(cantidad_clientes, ids.length),
-    };
   }
 
-  /**
-   * `exportar_clientes_csv` — el archivo que baja el usuario.
-   *
-   * Devuelve un stream y no un string: ver la cabecera de `common/bulk/csv.ts`.
-   * El `orderBy` es el MISMO del listado (`id desc`) para que el CSV salga en
-   * el orden de la pantalla.
-   */
-  exportarCsv(ids: number[]): Readable {
-    return csvComoStream(
-      COLUMNAS_CSV_CLIENTES,
-      lotesOrdenados(
-        async () => {
-          const filas = await this.prisma.cliente.findMany({
-            where: { id: { in: ids } },
-            select: { id: true },
-            orderBy: { id: 'desc' },
-          });
-          return filas.map((fila) => fila.id);
+  /** Lo que sale de los pedidos: nada de esto se guarda en el cliente. */
+  private async conResumen(filas: Record<string, unknown>[]) {
+    if (filas.length === 0) return filas;
+    const dia = hoy();
+    const enero = new Date(Date.UTC(dia.getUTCFullYear(), 0, 1));
+    const resumen = await this.prisma.$queryRaw<Resumen[]>`
+      SELECT cliente_id,
+             count(*)::int AS pedidos,
+             coalesce(sum(total) FILTER (WHERE fecha >= ${enero}), 0)::float8 AS comprado,
+             max(fecha) AS ultimo,
+             max(id) AS ultimo_id,
+             sum(greatest(total - pagado, 0))::float8 AS deuda,
+             coalesce(sum(greatest(total - pagado, 0)) FILTER (WHERE vencimiento < ${dia}), 0)::float8 AS vencida
+      FROM pedidos
+      WHERE cliente_id IN (${Prisma.join(filas.map((f) => f.id as number))})
+        AND estado NOT IN ('borrador', 'anulado')
+      GROUP BY cliente_id`;
+    const porCliente = new Map(resumen.map((r) => [r.cliente_id, r]));
+
+    return filas.map((fila) => {
+      const r = porCliente.get(fila.id as number);
+      return {
+        ...fila,
+        pedidos: r?.pedidos ?? 0,
+        comprado: r?.comprado ?? 0,
+        ultimo_pedido: soloFecha(r?.ultimo ?? null),
+        ultimo_pedido_id: r?.ultimo_id ?? null,
+        deuda: r?.deuda ?? 0,
+        vencida: r?.vencida ?? 0,
+      };
+    });
+  }
+
+  async crear(dto: ClienteWriteDto, usuario: AuthenticatedUser) {
+    const id = await this.guardar(async (tx) => {
+      const cliente = await tx.cliente.create({
+        data: {
+          ...aDatos(dto),
+          // Quien lo da de alta queda a cargo, si vende.
+          vendedor_id: dto.vendedor ?? (usuario.rol === 'vendedor' ? usuario.id : null),
+          fecha_creacion: hoy(),
         },
-        (lote) =>
-          this.prisma.cliente.findMany({
-            where: { id: { in: lote } },
-            include: CLIENTE_INCLUDE,
-            orderBy: { id: 'desc' },
-          }),
-      ),
+      });
+      await registrarActividad(tx, usuario.id, `creó el cliente ${cliente.nombre}`, `/clientes/${cliente.id}`);
+      return cliente.id;
+    });
+    return this.listado.uno(id, usuario);
+  }
+
+  /** Los campos ausentes no se tocan: Prisma ignora `undefined`. */
+  async actualizar(id: number, dto: ClienteWriteDto, usuario: AuthenticatedUser) {
+    await this.listado.uno(id, usuario);
+    await this.guardar((tx) => tx.cliente.update({ where: { id }, data: aDatos(dto) }));
+    return this.listado.uno(id, usuario);
+  }
+
+  /** Borra también sus direcciones. Con pedidos no se puede: se desactiva. */
+  async eliminar(id: number, usuario: AuthenticatedUser): Promise<void> {
+    await this.listado.uno(id, usuario);
+    await borrarOExplicar(
+      this.prisma.cliente.delete({ where: { id } }),
+      'No se puede eliminar: el cliente tiene pedidos. Puedes desactivarlo.',
     );
   }
 
-  /**
-   * Filtros → `where` de Prisma. El `countrange` de `cantidad_direcciones` no
-   * lo puede resolver el motor solo (Prisma no filtra por `_count`): sale como
-   * descriptor y se traduce acá a un `GROUP BY … HAVING` que devuelve ids.
-   */
-  private async construirWhere(query: RawQuery): Promise<Prisma.ClienteWhereInput> {
-    const { where, counts } = this.engine.build(query);
-    const extra = await resolveCountFilters(this.prisma, counts);
-
-    return mergeCountClauses(where, extra) as Prisma.ClienteWhereInput;
-  }
-
-  /**
-   * Sin esto, un `update` o un `delete` sobre un id inexistente sale como el
-   * P2025 de Prisma, que el filtro global reporta como 500. Es un 404.
-   */
-  private async existeOFalla(id: number): Promise<void> {
-    const existe = await this.prisma.cliente.findUnique({
-      where: { id },
-      select: { id: true },
-    });
-
-    if (!existe) throw new NotFoundException('No encontrado.');
+  private async guardar<T>(operacion: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    try {
+      return await this.prisma.$transaction(operacion);
+    } catch (error) {
+      throw traducirErrorDePrisma(error);
+    }
   }
 }
 
-/**
- * DTO → `data` de Prisma. Tres traducciones:
- *   - `causa_de_baja` (id plano) → `causa_de_baja_id`,
- *   - fechas `"AAAA-MM-DD"` → `Date`,
- *   - `""` → `null` en los textos opcionales.
- *
- * Los `undefined` se dejan pasar tal cual: Prisma los interpreta como "no
- * tocar este campo".
- *
- * **No incluye `monto_total`** (D6): es derivado. Lo pone `actualizar()` desde
- * `sumaDeServiciosActivos()`, y en el alta lo resuelve el `@default(0)` del
- * schema. `deuda` sí viene del payload — esa no la calcula nadie.
- */
-function aDatosPrisma(dto: ClienteWriteDto): Prisma.ClienteUncheckedCreateInput {
+function aDatos(dto: ClienteWriteDto): Prisma.ClienteUncheckedCreateInput {
   return {
     rut: dto.rut,
-    rut_validado: dto.rut_validado,
-
-    nombre1: dto.nombre1,
-    nombre2: vacioANull(dto.nombre2),
-    nombre3: vacioANull(dto.nombre3),
-    apellido1: dto.apellido1,
-    apellido2: vacioANull(dto.apellido2),
-
+    tipo: dto.tipo,
+    nombre: dto.nombre,
+    giro: vacioANull(dto.giro),
+    contacto: vacioANull(dto.contacto),
     email: vacioANull(dto.email),
     tel: vacioANull(dto.tel),
-
-    co_titular1: vacioANull(dto.co_titular1),
-    co_titular2: vacioANull(dto.co_titular2),
-
+    condicion_pago: dto.condicion_pago ?? undefined,
+    vendedor_id: dto.vendedor,
     activo: dto.activo,
-    por_instalar: dto.por_instalar,
-    moroso: dto.moroso,
-    moroso_desde: aFecha(dto.moroso_desde),
-
-    deuda: dto.deuda,
-
-    krill: dto.krill,
-    defontana: dto.defontana,
-    zammad: dto.zammad,
-
-    cpes_todos: dto.cpes_todos,
-    cpes_inactivos: dto.cpes_inactivos,
-
-    fecha_de_baja: aFecha(dto.fecha_de_baja),
-    causa_de_baja_id: dto.causa_de_baja ?? null,
-
-    donacion: dto.donacion,
-    analogo: dto.analogo,
-    corte_poste: dto.corte_poste,
-    baja_por_renuncia: dto.baja_por_renuncia,
-    baja_por_morosidad: dto.baja_por_morosidad,
+    notas: vacioANull(dto.notas),
   };
-}
-
-/**
- * Errores de Prisma → errores con forma DRF. Sin esto, un RUT repetido sale
- * como 500 y el frontend muestra "Error procesando la solicitud".
- */
-function traducirErrorDePrisma(error: unknown): unknown {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return error;
-
-  // P2002: violación de UNIQUE. `meta.target` trae las columnas.
-  if (error.code === 'P2002') {
-    const campos = camposDe(error.meta?.target);
-    const errores = Object.fromEntries(
-      campos.map((campo) => [campo, ['Ya existe un cliente con este valor.']]),
-    );
-    return new BadRequestException(
-      campos.length > 0 ? errores : { detail: 'Ya existe un registro con esos datos.' },
-    );
-  }
-
-  // P2003: FK inexistente — típicamente una `causa_de_baja` que no está.
-  if (error.code === 'P2003') {
-    return new BadRequestException({
-      causa_de_baja: ['La causa de baja indicada no existe.'],
-    });
-  }
-
-  return error;
-}
-
-function camposDe(target: unknown): string[] {
-  if (Array.isArray(target)) return target.map(String);
-  if (typeof target === 'string') return [target];
-  return [];
-}
-
-/**
- * El texto que el diálogo muestra abajo de los dos números.
- *
- * Avisa cuando se sumaron menos clientes de los que se habían seleccionado:
- * pasa si alguien borró un cliente entre la selección y el clic, y sin este
- * aviso el usuario vería una suma más chica sin ninguna explicación.
- */
-function mensajeDeSuma(sumados: number, seleccionados: number): string {
-  if (sumados === seleccionados) {
-    return `Se sumaron ${sumados} cliente(s) seleccionado(s).`;
-  }
-
-  return `Se sumaron ${sumados} de ${seleccionados} cliente(s): el resto ya no existe.`;
 }

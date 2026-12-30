@@ -13,7 +13,6 @@ from reflex.environment import environment
 # Desde `reflex.state` y no `reflex.istate.manager`: ese módulo, importado
 # primero, choca con un import circular de la librería.
 from reflex.state import reset_disk_state_manager
-from reflex.utils.exec import get_app_instance_from_file
 
 reset_disk_state_manager()
 
@@ -32,6 +31,6 @@ os.execvp(
         "--port", str(get_config().frontend_port),
         "--workers", "1",
         "--interface", "asgi",
-        "--factory", get_app_instance_from_file(),
+        "--factory", "aplicacion:crear",
     ],
 )

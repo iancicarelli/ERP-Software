@@ -1,248 +1,107 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import {
-  FilterEngine,
-  FilterMap,
-  nombreDelConstraint,
-  PaginationParams,
-  RawQuery,
-  vacioANull,
-} from '../common';
+import { borrarOExplicar, Listado, traducirErrorDePrisma, vacioANull } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  DIRECCION_INCLUDE,
-  serializarDireccion,
-} from './direcciones.serializer';
 import { DireccionWriteDto } from './dto/direccion.dto';
 
-/**
- * Filtros de `/api/direcciones/`. Uno solo: la tabla de direcciones vive
- * dentro del detalle del cliente y siempre pide `?cliente_id=`
- * (`DirectionTableState._get_filters()`), igual que el dropdown de direcciones
- * del formulario de servicio.
- */
-export const DIRECCION_FILTERS: FilterMap = {
-  cliente_id: { type: 'exact', field: 'cliente_id', cast: 'int' },
-};
+const INCLUDE = {
+  cliente: { select: { nombre: true, rut: true } },
+  sector: { include: { zona: true } },
+} satisfies Prisma.DireccionInclude;
+type Fila = Prisma.DireccionGetPayload<{ include: typeof INCLUDE }>;
 
 @Injectable()
 export class DireccionesService {
-  private readonly engine = new FilterEngine(DIRECCION_FILTERS);
+  readonly listado: Listado<Fila>;
 
-  constructor(private readonly prisma: PrismaService) {}
-
-  /**
-   * Listado paginado. Orden: la principal primero y después por id — es el
-   * orden en el que tienen sentido en la tabla del detalle de cliente, y es
-   * determinista, que es lo que la paginación necesita.
-   */
-  async listar(
-    query: RawQuery,
-    { skip, take }: PaginationParams,
-  ): Promise<[number, Record<string, unknown>[]]> {
-    const { where } = this.engine.build(query);
-
-    const [count, filas] = await this.prisma.$transaction([
-      this.prisma.direccion.count({ where }),
-      this.prisma.direccion.findMany({
-        where,
-        include: DIRECCION_INCLUDE,
-        orderBy: [{ principal: 'desc' }, { id: 'asc' }],
-        skip,
-        take,
-      }),
-    ]);
-
-    return [count, filas.map(serializarDireccion)];
-  }
-
-  async obtener(id: number): Promise<Record<string, unknown>> {
-    const direccion = await this.prisma.direccion.findUnique({
-      where: { id },
-      include: DIRECCION_INCLUDE,
-    });
-
-    if (!direccion) throw new NotFoundException('No encontrado.');
-
-    return serializarDireccion(direccion);
-  }
-
-  async crear(dto: DireccionWriteDto): Promise<Record<string, unknown>> {
-    return this.enTransaccionConPrincipalUnica(dto.cliente, dto.principal, async (tx) => {
-      try {
-        return await tx.direccion.create({
-          data: aDatosPrisma(dto),
-          include: DIRECCION_INCLUDE,
-        });
-      } catch (error) {
-        throw traducirErrorDePrisma(error);
-      }
-    });
-  }
-
-  async actualizar(
-    id: number,
-    dto: DireccionWriteDto,
-  ): Promise<Record<string, unknown>> {
-    const { cliente_id } = await this.existeOFalla(id);
-
-    // Sus servicios quedarían apuntando a la dirección de otro cliente.
-    if (dto.cliente !== cliente_id && (await this.contarServicios(id)) > 0) {
-      throw new BadRequestException({
-        cliente: ['No se puede cambiar el cliente: la dirección tiene servicios asociados.'],
-      });
-    }
-
-    return this.enTransaccionConPrincipalUnica(
-      dto.cliente,
-      dto.principal,
-      async (tx) => {
-        try {
-          return await tx.direccion.update({
-            where: { id },
-            data: aDatosPrisma(dto),
-            include: DIRECCION_INCLUDE,
-          });
-        } catch (error) {
-          throw traducirErrorDePrisma(error);
-        }
+  constructor(private readonly prisma: PrismaService) {
+    this.listado = new Listado<Fila>({
+      modelo: prisma.direccion,
+      filtros: {
+        cliente_id: { type: 'exact', field: 'cliente_id', cast: 'int' },
+        activo: { type: 'boolean', field: 'activo' },
       },
-      id,
+      include: INCLUDE,
+      orden: [{ principal: 'desc' }, { id: 'asc' }],
+      serializar: (d) => ({
+        id: d.id,
+        cliente: d.cliente_id,
+        cliente_str: d.cliente.nombre,
+        cliente_rut: d.cliente.rut,
+        direccion: d.direccion,
+        sucursal: d.sucursal,
+        coordenadas: d.coordenadas,
+        activo: d.activo,
+        principal: d.principal,
+        sector: d.sector_id,
+        sector_str: d.sector?.sector ?? null,
+        sector_zona: d.sector?.zona.zona ?? null,
+      }),
+    });
+  }
+
+  async crear(dto: DireccionWriteDto): Promise<number> {
+    return this.guardar(async (tx) => {
+      // La primera dirección de un cliente es su principal.
+      const primera = (await tx.direccion.count({ where: { cliente_id: dto.cliente } })) === 0;
+      const principal = primera || dto.principal === true;
+      if (principal) await this.quitarPrincipal(tx, dto.cliente);
+      const { id } = await tx.direccion.create({ data: { ...aDatos(dto), principal } });
+      return id;
+    });
+  }
+
+  async actualizar(id: number, dto: DireccionWriteDto): Promise<number> {
+    return this.guardar(async (tx) => {
+      const actual = await tx.direccion.findUnique({ where: { id } });
+      if (!actual) throw new NotFoundException('No encontrado.');
+      if (actual.cliente_id !== dto.cliente && (await tx.pedido.count({ where: { direccion_id: id } }))) {
+        throw new BadRequestException({
+          cliente: ['No se puede cambiar el cliente: la dirección tiene pedidos.'],
+        });
+      }
+      if (dto.principal) await this.quitarPrincipal(tx, dto.cliente, id);
+      await tx.direccion.update({ where: { id }, data: aDatos(dto) });
+      return id;
+    });
+  }
+
+  async eliminar(id: number): Promise<void> {
+    if (!(await this.prisma.direccion.count({ where: { id } }))) {
+      throw new NotFoundException('No encontrado.');
+    }
+    await borrarOExplicar(
+      this.prisma.direccion.delete({ where: { id } }),
+      'No se puede eliminar: la dirección tiene pedidos. Puedes desactivarla.',
     );
   }
 
-  /**
-   * DELETE → 204.
-   *
-   * Se **rechaza** si la dirección tiene servicios. El schema los desengancha
-   * con `SetNull`, o sea que el borrado "funcionaría" dejando servicios sin
-   * dirección y sin rastro de cuál era. El frontend ya espera este rechazo:
-   * busca la palabra "servicio" en el cuerpo del error para mostrar un mensaje
-   * entendible (`DirectionTableState.confirm_delete`).
-   *
-   * Las órdenes no bloquean: su `direccion` es texto libre y el `direccion_id`
-   * es un vínculo opcional para reportería.
-   */
-  async eliminar(id: number): Promise<void> {
-    await this.existeOFalla(id);
+  /** El índice único parcial no admite dos ni un instante: primero se quita. */
+  private quitarPrincipal(tx: Prisma.TransactionClient, cliente_id: number, salvo?: number) {
+    return tx.direccion.updateMany({
+      where: { cliente_id, principal: true, ...(salvo && { id: { not: salvo } }) },
+      data: { principal: false },
+    });
+  }
 
-    const servicios = await this.contarServicios(id);
-    if (servicios > 0) {
-      throw new ConflictException(
-        `No se puede eliminar: la dirección tiene ${servicios} servicio(s) asociado(s).`,
-      );
+  private async guardar<T>(operacion: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    try {
+      return await this.prisma.$transaction(operacion);
+    } catch (error) {
+      throw traducirErrorDePrisma(error);
     }
-
-    await this.prisma.direccion.delete({ where: { id } });
-  }
-
-  /**
-   * **Máximo una dirección principal por cliente.**
-   *
-   * La base ya lo impone con el índice único parcial `uq_direccion_principal`
-   * (`ON direcciones (cliente_id) WHERE principal`), pero ese índice solo sabe
-   * rechazar: si el usuario marca como principal una segunda dirección, el
-   * error sería un P2002 y el frontend mostraría "ya existe". Lo que el usuario
-   * quiso decir es "esta pasa a ser la principal", así que primero se baja la
-   * anterior y después se guarda, todo en una transacción para que no quede un
-   * instante con dos principales (ni con ninguna, si falla el segundo paso).
-   *
-   * El índice sigue siendo la red de seguridad ante cualquier escritura que no
-   * pase por acá.
-   */
-  private async enTransaccionConPrincipalUnica(
-    clienteId: number,
-    principal: boolean | undefined,
-    operacion: (tx: Prisma.TransactionClient) => Promise<
-      Prisma.DireccionGetPayload<{ include: typeof DIRECCION_INCLUDE }>
-    >,
-    excluirId?: number,
-  ): Promise<Record<string, unknown>> {
-    const direccion = await this.prisma.$transaction(async (tx) => {
-      if (principal === true) {
-        await tx.direccion.updateMany({
-          where: {
-            cliente_id: clienteId,
-            principal: true,
-            ...(excluirId !== undefined ? { id: { not: excluirId } } : {}),
-          },
-          data: { principal: false },
-        });
-      }
-
-      return operacion(tx);
-    });
-
-    return serializarDireccion(direccion);
-  }
-
-  private contarServicios(direccionId: number): Promise<number> {
-    return this.prisma.servicio.count({ where: { direccion_id: direccionId } });
-  }
-
-  private async existeOFalla(id: number): Promise<{ cliente_id: number }> {
-    const existe = await this.prisma.direccion.findUnique({
-      where: { id },
-      select: { cliente_id: true },
-    });
-
-    if (!existe) throw new NotFoundException('No encontrado.');
-
-    return existe;
   }
 }
 
-function aDatosPrisma(dto: DireccionWriteDto): Prisma.DireccionUncheckedCreateInput {
+function aDatos(dto: DireccionWriteDto): Prisma.DireccionUncheckedCreateInput {
   return {
     cliente_id: dto.cliente,
-    sector_id: dto.sector ?? null,
-
-    direccion: dto.direccion.trim(),
+    sector_id: dto.sector,
+    direccion: dto.direccion,
     activo: dto.activo,
     principal: dto.principal,
-    contrato: dto.contrato ?? null,
     sucursal: vacioANull(dto.sucursal),
     coordenadas: vacioANull(dto.coordenadas),
-    monto: dto.monto,
   };
-}
-
-function traducirErrorDePrisma(error: unknown): unknown {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return error;
-
-  // FK inexistente: o el cliente o el sector. El constraint que falló viene en
-  // el `meta`, así que se puede decir cuál de los dos.
-  //
-  // Se lee con `nombreDelConstraint()` (Fase 6, `common/errors/prisma-meta.ts`):
-  // esto leía `meta.field_name`, que Prisma 6 ya no emite —usa
-  // `meta.constraint`—, así que un sector inexistente venía saliendo como
-  // "El cliente indicado no existe."
-  if (error.code === 'P2003') {
-    const campo = nombreDelConstraint(error.meta).includes('sector')
-      ? 'sector'
-      : 'cliente';
-    return new BadRequestException({
-      [campo]: [
-        campo === 'sector'
-          ? 'El sector indicado no existe.'
-          : 'El cliente indicado no existe.',
-      ],
-    });
-  }
-
-  // Red de seguridad del índice parcial, por si alguien escribe sin pasar por
-  // `enTransaccionConPrincipalUnica`.
-  if (error.code === 'P2002') {
-    return new BadRequestException({
-      principal: ['El cliente ya tiene una dirección principal.'],
-    });
-  }
-
-  return error;
 }

@@ -1,0 +1,21 @@
+# Sitio de Nexo para el Caddy del servidor, que debe estar en la red
+# `proxy-nexo`. Caddy obtiene el certificado, pasa el websocket y reemplaza por
+# su cuenta X-Forwarded-For y X-Forwarded-Proto.
+nexo.testarossa.cl {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Lo que sube una persona es una cartola: 8 MB alcanzan de sobra.
+	request_body {
+		max_size 8MB
+	}
+
+	reverse_proxy nexo-web:3000
+}

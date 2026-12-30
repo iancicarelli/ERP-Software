@@ -86,6 +86,17 @@ export class AuthService {
       );
     }
 
+    return this.abrirSesion(usuario);
+  }
+
+  /** Entrada sin contraseña de la demo. Quien llama ya comprobó que lo sea. */
+  async entrarComo(username: string): Promise<TokenPair> {
+    const usuario = await this.prisma.usuario.findUnique({ where: { username } });
+    if (!usuario?.is_active) throw new UnauthorizedException('Ese perfil no está disponible.');
+    return this.abrirSesion(usuario);
+  }
+
+  private async abrirSesion(usuario: Usuario): Promise<TokenPair> {
     // Limpieza de paso: las vencidas ya no sirven y nadie más las borra.
     await this.prisma.sesion.deleteMany({ where: { expira_en: { lt: new Date() } } });
 

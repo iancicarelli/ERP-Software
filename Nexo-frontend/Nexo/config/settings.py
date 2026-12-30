@@ -1,26 +1,11 @@
 import os
+from pathlib import Path
 
-# URL base del NUEVO backend de Nexo (aún por construir en ../Nexo-backend).
-# Se toma de la variable de entorno API_BASE_URL (ver .env / .env.example).
-# Si no está definida, se usa un backend local por defecto para poder levantar
-# el frontend de forma aislada durante el desarrollo, sin depender del backend
-# antiguo. El contrato de endpoints/entidades esperado está documentado en el
-# esquema de BD del nuevo backend (docs/tecnica/base-de-datos.md, fuera de git).
-DEFAULT_API_BASE_URL = "http://localhost:8000/api"
+from dotenv import load_dotenv
 
-API_BASE_URL = os.getenv("API_BASE_URL") or DEFAULT_API_BASE_URL
+# `Nexo-frontend/.env`, para correr sin Docker. No pisa una variable ya definida.
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
-
-# ── Modo de autenticación ───────────────────────────────────────────────────
-# Espeja `AUTH_MODE` del backend y TIENE QUE COINCIDIR con él:
-#
-#   strict → hay que loguearse; `verify_token` redirige a /login sin token.
-#   demo   → se entra sin login. El frontend genera un id de sesión de
-#            demostración por navegador y lo manda en `X-Demo-Session`; el
-#            backend le da un presupuesto (minutos / requests) y, cuando se
-#            agota, responde 401 y la app cae a /login.
-#
-# Si el frontend dijera `demo` y el backend `strict`, la app cargaría y todas
-# las pantallas saldrían vacías: cada request se iría en 401 sin que nada lo
-# explique. Por eso el default es `strict` en los dos lados.
-DEMO_MODE = (os.getenv("AUTH_MODE") or "strict").strip().lower() == "demo"
+# URL del backend vista desde donde corre Reflex: dentro de Docker, el nombre del
+# servicio. La usa el servidor, nunca el navegador.
+API_BASE_URL = os.getenv("API_BASE_URL") or "http://localhost:3001/api"

@@ -4,12 +4,12 @@ import { getMetadataStorage, validateSync } from 'class-validator';
 
 import { ClienteWriteDto } from '../clientes/dto/cliente.dto';
 import { DireccionWriteDto } from '../direcciones/dto/direccion.dto';
-import { OrdenAvanceDto } from '../ordenes/dto/orden-avance.dto';
-import { OrdenWriteDto } from '../ordenes/dto/orden.dto';
-import { NotaWriteDto } from '../ordenes/notas/dto/nota.dto';
-import { ServicioWriteDto } from '../servicios/dto/servicio.dto';
-import { AsignarClienteDto } from '../transferencias/dto/transferencia.dto';
-import { UsuarioCreateDto, UsuarioUpdateDto } from '../usuarios/dto/usuario.dto';
+import { LineaCompraDto } from '../compras/compra.dto';
+import { DespachoCreateDto } from '../despachos/despacho.dto';
+import { AsociarDto, PagoCreateDto, PagoProveedorDto } from '../finanzas/cobro.dto';
+import { AjusteDto } from '../inventario/ajuste.dto';
+import { LineaPedidoDto, PedidoWriteDto } from '../pedidos/pedido.dto';
+import { ProductoWriteDto } from '../productos/producto.dto';
 import { BulkActionDto } from './bulk';
 import { IdPipe, INT4_MAX, MENSAJE_FUERA_DE_RANGO } from './enteros';
 import { ImportPagoDto, ImportTransferenciaDto } from './import';
@@ -22,13 +22,15 @@ import { ImportPagoDto, ImportTransferenciaDto } from './import';
 const DTOS = {
   ClienteWriteDto,
   DireccionWriteDto,
-  OrdenWriteDto,
-  OrdenAvanceDto,
-  NotaWriteDto,
-  ServicioWriteDto,
-  AsignarClienteDto,
-  UsuarioCreateDto,
-  UsuarioUpdateDto,
+  ProductoWriteDto,
+  AjusteDto,
+  LineaCompraDto,
+  PedidoWriteDto,
+  LineaPedidoDto,
+  DespachoCreateDto,
+  PagoCreateDto,
+  AsociarDto,
+  PagoProveedorDto,
   BulkActionDto,
   ImportPagoDto,
   ImportTransferenciaDto,
@@ -67,7 +69,7 @@ describe('enteros en el cuerpo', () => {
   });
 
   it('acepta el máximo de la columna', () => {
-    expect(mensajes(ClienteWriteDto, 'deuda', INT4_MAX)).toEqual([]);
+    expect(mensajes(ClienteWriteDto, 'condicion_pago', INT4_MAX)).toEqual([]);
   });
 
   it('`fiscal_year` es SmallInt: su tope es 32767', () => {
@@ -76,7 +78,7 @@ describe('enteros en el cuerpo', () => {
   });
 
   it('un decimal conserva el mensaje propio del campo', () => {
-    expect(mensajes(ClienteWriteDto, 'deuda', 1.5)).toContain('Debe ser un número entero.');
+    expect(mensajes(ClienteWriteDto, 'condicion_pago', 1.5)).toContain('Debe ser un número entero.');
   });
 });
 

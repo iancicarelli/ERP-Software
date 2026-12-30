@@ -1,68 +1,63 @@
 # Nexo
 
-**Nexo es un sistema web para administrar una empresa que vende internet y televisión.** Reúne en un
-solo lugar a los clientes, los servicios que contrataron, las visitas de los técnicos y los pagos.
+**Nexo es un sistema web para administrar una distribuidora: sigue cada producto desde que se compra al
+proveedor hasta que se entrega y se cobra.**
 
-Está pensado para empresas pequeñas y medianas donde ventas, finanzas y terreno trabajan sobre los
-mismos datos. Resuelve un problema común: cuando cada área lleva su propia planilla, nadie sabe con
-certeza quién debe, qué se instaló ni qué visita está pendiente.
+Está pensado para empresas pequeñas y medianas que venden y reparten productos, como ferreterías o
+tiendas de línea blanca. Resuelve un problema común: cuando ventas, bodega, reparto y finanzas llevan
+cada uno su planilla, nadie sabe con certeza cuánto queda, qué falta entregar ni quién debe.
 
-Es un proyecto de portafolio en desarrollo. Los datos que muestra son ficticios.
+Es un proyecto de portafolio. La empresa, las personas y los datos que muestra son ficticios.
 
-## Capturas
-
-**Resumen del negocio**
-
-![Pantalla de inicio con totales de clientes, órdenes, servicios y pagos](screenshots/dashboard.png)
-
-**Clientes**
-
-![Listado de clientes con RUT, correo, teléfono y sector](screenshots/clientes.png)
-
-**Ficha de un cliente**
-
-![Ficha de un cliente con sus datos personales y administrativos](screenshots/ficha-de-cliente.png)
-
-**Órdenes de trabajo**
-
-![Listado de órdenes de trabajo con cliente, servicio, zona y costo de instalación](screenshots/ordenes.png)
-
-**Pagos**
-
-![Listado de pagos que indica si cada uno corresponde a un cliente registrado](screenshots/pagos.png)
-
-**Transferencias**
-
-![Listado de transferencias con su banco, monto y un botón para asignar cliente a la que no tiene](screenshots/transferencias.png)
+![Pantalla de inicio con el ciclo comprar, recibir, vender, despachar y cobrar, y lo pendiente del día](screenshots/inicio.png)
 
 ## Qué permite hacer
 
-- **Ver el estado del negocio de un vistazo.** El inicio muestra clientes activos y con deuda, órdenes
-  por estado, planes contratados y pagos recibidos.
-- **Tener la historia de cada cliente en una ficha.** Datos de contacto, direcciones, servicios, deuda y
-  órdenes, juntos.
-- **Coordinar las visitas.** Cada orden de trabajo tiene técnico, fecha, estado y notas, y se imprime en
-  PDF para llevarla a terreno.
-- **Saber de quién es cada pago.** Los pagos y las transferencias se cargan por lotes, se asocian al
-  cliente por su RUT y los que no calzan quedan a la vista. Cargar dos veces lo mismo no duplica.
-- **Encontrar rápido lo que se busca.** Hay filtros por fecha, estado, zona, plan y más. El resultado se
-  puede exportar para abrirlo en Excel.
-- **Controlar quién hace qué.** Cada persona entra con su cuenta y ve solo lo que corresponde a su
-  trabajo.
+**Vender sin prometer lo que no hay.** Al confirmar un pedido se reserva el stock. Si no alcanza, Nexo no
+deja confirmarlo y dice qué falta.
+
+![Listado de pedidos con cliente, productos, entrega, total, ganancia, pago y estado](screenshots/pedidos.png)
+
+**Seguir un pedido completo en una sola pantalla.** Cliente, entrega, productos, pagos y saldo.
+
+![Ficha de un pedido entregado con sus datos de cliente, entrega, cuentas y productos](screenshots/ficha-de-pedido.png)
+
+**Saber cuánto queda y cuánto cuesta.** Cada entrada, salida o ajuste queda registrado con su autor, y el
+costo de cada producto se recalcula con cada compra.
+
+![Catálogo de productos con costo, precio, margen y existencias](screenshots/productos.png)
+
+**Comprar a tiempo.** Avisa qué productos están bajo su mínimo y prepara la orden con la cantidad que falta.
+Una compra puede llegar en varias entregas.
+
+![Órdenes de compra con proveedor, avance de la recepción, pago y estado](screenshots/compras.png)
+
+**Repartir desde el teléfono.** Cada repartidor ve su ruta del día, llama, abre el mapa y marca la entrega.
+
+<img src="screenshots/reparto-en-telefono.png" width="300" alt="Ruta del repartidor en un teléfono, con botones para llamar, ver el mapa y entregar">
+
+**Saber de quién es cada pago.** Se importa el archivo del banco y Nexo sugiere a qué pedido corresponde
+cada transferencia. Cargar dos veces lo mismo no duplica.
+
+![Transferencias con su banco, pedido, monto y estado](screenshots/transferencias.png)
+
+**Ver cómo va el negocio.** Ventas, ganancia, productos, bodega, entregas y deuda, comparados con el
+período anterior.
+
+![Métricas con ventas, ganancia, venta promedio, entregas a tiempo y gráficos](screenshots/metricas.png)
 
 ## Qué puede hacer cada rol
 
-| | Administrador | Finanzas | Vendedor | Técnico |
-|---|:---:|:---:|:---:|:---:|
-| Ver el resumen del negocio | Sí | Sí | Sí | No |
-| Ver clientes, direcciones y servicios | Sí | Sí | Sí | Sí |
-| Crear y editar clientes, servicios y órdenes | Sí | No | Sí | No |
-| Ver órdenes de trabajo | Todas | Todas | Todas | Solo las suyas |
-| Actualizar el avance de una orden | Sí | No | Sí | Solo las suyas |
-| Ver pagos y transferencias | Sí | Sí | Sí | No |
-| Cargar pagos y asignarlos a clientes | Sí | Sí | No | No |
-| Exportar a Excel (CSV) | Sí | Sí | No | No |
-| Eliminar registros y administrar cuentas | Sí | No | No | No |
+| | Administrador | Vendedor | Bodega | Repartidor | Finanzas |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Clientes | Sí | Sí | No | No | Solo ver |
+| Pedidos | Sí | Crear y confirmar | Preparar | No | Solo ver |
+| Productos y stock | Sí | Solo ver | Sí | No | No |
+| Compras | Sí | No | Preparar y recibir | No | Solo ver |
+| Despachos | Sí | Solo ver | Programar | Solo los suyos | No |
+| Pagos y transferencias | Sí | No | No | No | Sí |
+| Costos, ganancia y métricas | Sí | No | No | No | Sí |
+| Eliminar registros y administrar cuentas | Sí | No | No | No | No |
 
 ## Tecnologías
 
@@ -74,48 +69,44 @@ Es un proyecto de portafolio en desarrollo. Los datos que muestra son ficticios.
 | **Prisma** | Comunicar el sistema con la base de datos y registrar sus cambios de estructura |
 | **Docker** | Levantar todo con un comando, igual en cualquier computador |
 | **Jest** | Comprobar automáticamente que las reglas se cumplan |
+| **GitHub Actions** | Repetir esas comprobaciones en cada cambio |
 
 ## Desafíos técnicos resueltos
 
 *Para lectores con perfil informático.*
 
-- **Reemplazar una API sin reescribir la interfaz.** El frontend se había hecho para Django REST
-  Framework. El backend en NestJS respeta ese contrato (paginación, errores por campo y JWT) desde una
-  sola capa común.
-- **Filtros como datos.** Más de noventa parámetros se describen en un mapa por entidad que un único motor
-  traduce a Prisma. El listado y "seleccionar todos" usan el mismo mapa, así que nunca difieren.
-- **Dashboard en una solicitud.** Sus 37 métricas pasaron de unas 37 llamadas a una, con una consulta
-  agregada por tabla.
+- **Stock correcto con varias personas a la vez.** Reservar, recibir y despachar bloquean las filas de los
+  productos dentro de una transacción. Un test lanza confirmaciones simultáneas contra PostgreSQL real y
+  comprueba que nunca se vende de más.
 - **Importación que se puede repetir.** Los pagos y las transferencias se identifican por una clave
-  natural: reimportar actualiza, un error en una fila cancela el lote, y el cliente asignado a mano se
+  natural: reimportar actualiza, un error en una fila cancela el lote y el cliente asignado a mano se
   conserva.
-- **Sesiones revocables con JWT.** El token de renovación rota en cada uso, y la sesión y el rol se leen
-  de la base en cada solicitud: cerrar sesión o cambiar un rol rige al instante.
-- **Permisos que no se olvidan.** Una ruta sin rol declarado se rechaza, y un test compara todas las
-  rutas con una tabla escrita a mano.
-- **Fechas y horas estables.** La hora de una visita no cambia según la zona horaria del servidor; los
-  tests corren en una zona distinta de UTC para comprobarlo.
+- **Costos que no se filtran.** El costo, el margen y la ganancia se quitan en la API según el rol, no en la
+  pantalla.
+- **Permisos que no se olvidan.** Una ruta sin rol declarado se rechaza, y un test compara todas las rutas
+  con una tabla escrita a mano.
+- **Una demo que no puede borrar datos reales.** El reinicio diario exige que la base esté marcada como
+  demo, una marca que solo se escribe al crearla vacía. Con datos propios, el modo demo no arranca.
+- **Sesiones revocables con JWT.** El token de renovación rota en cada uso, y la sesión y el rol se leen de
+  la base en cada solicitud.
+- **"Hoy" significa hoy en Chile.** Ventas, vencimientos y entregas usan el día local aunque el servidor
+  esté en UTC.
 
-El backend tiene 731 tests automáticos.
-
-Los [diagramas](diagrams/README.md) muestran la arquitectura, el modelo de datos, la sesión y los roles,
-el ciclo de una orden y la importación.
+El backend tiene 329 tests automáticos: 277 aislados y 52 contra una base PostgreSQL real. Los
+[diagramas](diagrams/README.md) muestran la arquitectura, los datos, los roles y el ciclo completo.
 
 ## Estado actual y limitaciones
 
-Los módulos de clientes, direcciones, servicios, órdenes, pagos, transferencias y usuarios funcionan de
-punta a punta. Lo que falta o conviene saber:
+El ciclo completo funciona de punta a punta. Conviene saber:
 
-- **No está listo para publicarse en internet.** El inicio de sesión no limita los intentos, y el modo de
-  demostración deja entrar sin usuario.
-- **No emite documentos tributarios.** Los comprobantes son simulados y llevan el prefijo `SIM-`.
-- **Los pagos se cargan por la API.** Todavía no hay una pantalla para subir el archivo.
-- **La sección Métricas está vacía.** Es una pantalla de relleno.
-- **La interfaz no tiene tests automáticos** y el repositorio no tiene integración continua.
-- **Los datos de ejemplo son pocos** y no incluyen servicios ni órdenes. Las capturas usan otros datos,
-  también ficticios.
-
-Lo siguiente es una demostración donde se elige un rol para entrar, y después su publicación.
+- **Todavía no está publicado en internet.** La carpeta [`deploy/`](deploy) lo deja listo para un servidor
+  con Caddy.
+- **No emite documentos tributarios.** Los comprobantes son simulados y llevan el prefijo `SIM-`. La guía de
+  despacho en PDF es un documento interno.
+- **Una sola bodega y cantidades enteras.** No maneja números de serie, garantías ni devoluciones.
+- **Un pago se asocia a un solo pedido.**
+- **La interfaz no tiene tests automáticos.**
+- **Los límites de uso se guardan en memoria**, así que supone un solo servidor de API.
 
 ## Cómo probarlo
 

@@ -1,8 +1,9 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Ip, Post, UnauthorizedException } from '@nestjs/common';
 
 import { AuthService } from './auth.service';
 import { TokenPair } from './auth.types';
 import { TokenObtainDto, TokenRefreshDto, TokenVerifyDto } from './dto/token.dto';
+import { LimitesService } from './limites';
 import { Public } from './public.decorator';
 
 /**
@@ -20,12 +21,21 @@ import { Public } from './public.decorator';
 @Public()
 @Controller('token')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly limites: LimitesService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.OK)
-  login(@Body() dto: TokenObtainDto): Promise<TokenPair> {
-    return this.auth.login(dto.username, dto.password);
+  async login(@Body() dto: TokenObtainDto, @Ip() ip: string): Promise<TokenPair> {
+    this.limites.comprobarLogin(ip);
+    try {
+      return await this.auth.login(dto.username, dto.password);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) this.limites.anotarFallo(ip);
+      throw error;
+    }
   }
 
   @Post('refresh')

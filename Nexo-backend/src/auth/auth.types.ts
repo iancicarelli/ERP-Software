@@ -49,8 +49,8 @@ export interface AuthenticatedUser {
   id: number;
   username: string;
   rol: Rol;
-  /** `null` para el visitante anónimo de `AUTH_MODE=demo`. */
-  sid: string | null;
+  /** La sesión con que entró. */
+  sid: string;
 }
 
 /** Respuesta de `POST /api/token/` y de `POST /api/token/refresh/`. */

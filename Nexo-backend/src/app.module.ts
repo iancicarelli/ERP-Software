@@ -2,24 +2,23 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
 import { AuthModule } from './auth/auth.module';
-import { CatalogosModule } from './catalogos/catalogos.module';
 import { ClientesModule } from './clientes/clientes.module';
+import { ComprasModule } from './compras/compras.module';
 import { envValidationSchema } from './config/env.validation';
-import { DashboardModule } from './dashboard/dashboard.module';
+import { DemoModule } from './demo/demo.module';
+import { DespachosModule } from './despachos/despachos.module';
 import { DireccionesModule } from './direcciones/direcciones.module';
+import { FinanzasModule } from './finanzas/finanzas.module';
 import { HealthModule } from './health/health.module';
-import { OrdenesModule } from './ordenes/ordenes.module';
-import { PagosModule } from './pagos/pagos.module';
+import { InicioModule } from './inicio/inicio.module';
+import { MetricasModule } from './metricas/metricas.module';
+import { PedidosModule } from './pedidos/pedidos.module';
 import { PrismaModule } from './prisma/prisma.module';
-import { ServiciosModule } from './servicios/servicios.module';
-import { TransferenciasModule } from './transferencias/transferencias.module';
+import { ProductosModule } from './productos/productos.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
+import { ZonasModule } from './zonas/zonas.module';
 
-/**
- * Raíz de la aplicación. La estructura es modular por entidad: cada fase del
- * ROADMAP agrega su propio módulo acá (clientes, direcciones, servicios,
- * ordenes, pagos, transferencias, auth…).
- */
+/** Raíz de la aplicación: un módulo por área del negocio. */
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -38,14 +37,17 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     // módulo que se sume queda protegido salvo que se marque con `@Public()`, y
     // el `RolesGuard`: sin `@Roles()`, una ruta responde 403.
     AuthModule,
-    CatalogosModule,
+    DemoModule,
+    InicioModule,
+    ProductosModule,
+    ComprasModule,
     ClientesModule,
-    DashboardModule,
     DireccionesModule,
-    ServiciosModule,
-    OrdenesModule,
-    PagosModule,
-    TransferenciasModule,
+    ZonasModule,
+    PedidosModule,
+    DespachosModule,
+    FinanzasModule,
+    MetricasModule,
     UsuariosModule,
     HealthModule,
   ],

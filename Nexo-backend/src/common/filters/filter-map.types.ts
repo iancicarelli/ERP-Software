@@ -66,6 +66,8 @@ export interface ExactFilterDef extends WithScope {
   type: 'exact';
   field: string;
   cast?: FilterCast;
+  /** Valores de un enum. Otro valor no trae resultados, en lugar de un 500. */
+  valores?: readonly string[];
 }
 
 /** `ILIKE %valor%`. Solo para columnas de texto. */
@@ -100,6 +102,11 @@ export interface BooleanFilterDef extends WithScope {
 export interface DateRangeFilterDef extends WithScope {
   type: 'daterange';
   field: string;
+  /**
+   * La columna guarda un instante y no un día: el día elegido se cuenta en
+   * `DASHBOARD_TIMEZONE`, no en UTC.
+   */
+  instante?: boolean;
 }
 
 /** Rango numérico. Genera `<key>` (=), `<key>_min` (>=) y `<key>_max` (<=). */

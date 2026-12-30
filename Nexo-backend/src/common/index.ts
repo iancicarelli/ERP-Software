@@ -17,3 +17,6 @@ export * from './pagination/pagination';
 export * from './rut';
 export * from './textos';
 export * from './pagination/pagination.interceptor';
+export * from './campos';
+export * from './listado';
+export * from './prisma-errores';

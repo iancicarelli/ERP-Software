@@ -1,107 +1,113 @@
 # Modelo de datos
 
-El cliente es el centro: tiene direcciones y servicios, y se le asocian órdenes, pagos y
-transferencias. Estas tres pueden existir sin cliente, porque el vínculo se busca por RUT y puede no
-encontrarse. El diagrama muestra solo las columnas principales; el detalle está en
-[`schema.prisma`](../Nexo-backend/prisma/schema.prisma).
+Compras y pedidos son los dos lados del negocio y se unen en el producto: uno suma stock y el otro lo
+resta. Un pago o una transferencia puede existir sin cliente hasta que alguien lo identifica. Aquí están
+las columnas principales; el detalle está en [`schema.prisma`](../Nexo-backend/prisma/schema.prisma).
 
 ```mermaid
 erDiagram
-    clientes ||--o{ direcciones : tiene
-    clientes ||--o{ servicios : contrata
-    clientes |o--o{ ordenes_trabajo : "se vincula por RUT"
-    clientes |o--o{ pagos : "se vincula por RUT"
-    clientes |o--o{ transferencias : "por RUT o a mano"
-    causas_baja |o--o{ clientes : explica
+    categorias ||--o{ productos : agrupa
+    proveedores |o--o{ productos : "vende habitualmente"
+    productos ||--o{ movimientos_stock : registra
 
+    proveedores ||--o{ compras : recibe
+    compras ||--o{ lineas_compra : tiene
+    productos ||--o{ lineas_compra : "se pide en"
+    compras ||--o{ recepciones : "llega en"
+    recepciones ||--o{ lineas_recepcion : tiene
+    lineas_compra ||--o{ lineas_recepcion : completa
+    compras ||--o{ pagos_proveedor : "se paga con"
+
+    clientes ||--o{ direcciones : tiene
     zonas ||--o{ sectores : agrupa
     sectores |o--o{ direcciones : ubica
-    direcciones |o--o{ servicios : "donde se presta"
-    elementos ||--o{ servicios : "plan contratado"
+    clientes ||--o{ pedidos : hace
+    direcciones |o--o{ pedidos : "se entrega en"
+    pedidos ||--o{ lineas_pedido : tiene
+    productos ||--o{ lineas_pedido : "se vende en"
+    pedidos ||--o| despachos : "sale en"
+    despachos ||--o{ notas_despacho : tiene
 
-    ordenes_trabajo ||--o{ notas_orden : tiene
-    servicios_orden |o--o{ ordenes_trabajo : "trabajo pedido"
-    estados_orden |o--o{ ordenes_trabajo : etapa
-    causas_orden |o--o{ ordenes_trabajo : motivo
-    vendedores |o--o{ ordenes_trabajo : vende
-    tecnicos |o--o{ ordenes_trabajo : ejecuta
-    zonas |o--o{ ordenes_trabajo : zona
-    sectores |o--o{ ordenes_trabajo : sector
-    direcciones |o--o{ ordenes_trabajo : direccion
+    clientes |o--o{ pagos : "por RUT o a mano"
+    clientes |o--o{ transferencias : "por RUT o a mano"
+    pedidos |o--o{ pagos : "se paga con"
+    pedidos |o--o{ transferencias : "se paga con"
 
     usuarios ||--o{ sesiones : abre
-    usuarios |o--o{ notas_orden : escribe
-    usuarios |o--o| tecnicos : "es"
-    usuarios |o--o| vendedores : "es"
+    usuarios |o--o{ pedidos : vende
+    usuarios |o--o{ despachos : reparte
+    usuarios |o--o{ actividades : genera
 
+    productos {
+        int id PK
+        string codigo UK
+        int precio
+        int costo "promedio ponderado"
+        int stock "en bodega"
+        int reservado "de pedidos confirmados"
+        int stock_minimo
+    }
+    movimientos_stock {
+        int id PK
+        int producto_id FK
+        enum tipo "entrada, salida o ajuste"
+        int cantidad
+        int stock_resultante
+    }
+    compras {
+        int id PK
+        int proveedor_id FK
+        enum estado
+        int total
+        int pagado
+    }
     clientes {
         int id PK
         string rut UK "con puntos y guion"
-        string nombre1
-        string apellido1
-        boolean activo
-        boolean moroso
-        int deuda
-        int monto_total "suma de servicios activos"
+        enum tipo "persona o empresa"
+        string nombre
+        int condicion_pago "días de plazo"
     }
-    direcciones {
+    pedidos {
         int id PK
         int cliente_id FK
-        int sector_id FK
-        string direccion
-        boolean principal "una por cliente"
+        enum estado
+        boolean retiro
+        date vencimiento
+        int total
+        int pagado
     }
-    servicios {
+    lineas_pedido {
         int id PK
-        int cliente_id FK
-        int elemento_id FK
-        int direccion_id FK
         int cantidad
-        int monto
-        boolean activo
+        int precio "el del momento"
+        int costo "el del momento"
     }
-    ordenes_trabajo {
+    despachos {
         int id PK
-        int cliente_id FK "puede ser nulo"
-        string rut "copia del cliente"
-        int estado_id FK
-        int tecnico_id FK
-        datetime fecha_programado
-        datetime fecha_instalado
-        boolean abierto
-    }
-    notas_orden {
-        int id PK
-        int orden_trabajo_id FK
-        int added_by_id FK
-        string nota
+        int pedido_id FK
+        int repartidor_id FK
+        enum estado
+        date fecha
+        string recibe
     }
     pagos {
         int id PK
         int cliente_id FK "puede ser nulo"
-        string document_type UK "clave junto al folio"
-        string folio_number UK "clave junto al tipo"
-        int credit
-        date date
+        int pedido_id FK "puede ser nulo"
+        int credit "monto"
     }
     transferencias {
         int id PK
         int cliente_id FK "puede ser nulo"
+        int pedido_id FK "puede ser nulo"
         string codigo_transferencia UK
         int monto
-        string voucher_generado "simulado"
     }
     usuarios {
         int id PK
         string username UK
-        string password "hash argon2id"
         enum rol
-        boolean is_active
-    }
-    sesiones {
-        uuid id PK
-        int usuario_id FK
-        uuid jti
-        datetime expira_en
+        string vehiculo
     }
 ```

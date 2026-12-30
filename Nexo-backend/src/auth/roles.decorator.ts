@@ -3,7 +3,6 @@ import { Rol } from '@prisma/client';
 
 export const ROLES_KEY = 'nexo:roles';
 export const ROLES_POR_ACCION_KEY = 'nexo:roles_por_accion';
-export const SIN_DEMO_KEY = 'nexo:sin_demo';
 
 /** Para lo que necesita cualquiera que haya entrado, como los catálogos. */
 export const TODOS_LOS_ROLES = Object.values(Rol);
@@ -23,6 +22,3 @@ export const Roles = (...roles: Rol[]) => SetMetadata(ROLES_KEY, roles);
  */
 export const RolesPorAccion = (roles: Record<string, Rol[]>) =>
   SetMetadata(ROLES_POR_ACCION_KEY, roles);
-
-/** Exige una cuenta: el visitante anónimo de `AUTH_MODE=demo` recibe 403. */
-export const SinDemo = () => SetMetadata(SIN_DEMO_KEY, true);

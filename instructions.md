@@ -65,12 +65,25 @@ No hace falta instalar Node, Python ni PostgreSQL: van dentro de los contenedore
 
 5. **Entrar.** Abre http://localhost:3000 en el navegador.
 
-   Resultado: aparece el dashboard sin pedir usuario, porque el `.env` de ejemplo viene en modo de
-   demostración. Dura 15 minutos o 300 solicitudes. Para entrar con usuario, abre
-   http://localhost:3000/login y usa `admin` / `admin`.
+   Resultado: aparecen cinco perfiles. Elige uno para entrar, sin contraseña. Para ver otro, usa
+   **Cambiar de perfil** en la banda de abajo.
 
-Hay 6 clientes, 18 pagos y 14 transferencias de ejemplo. No hay servicios ni órdenes, así que esas
-secciones empiezan en cero.
+El `.env` de ejemplo viene en modo **demo**: una distribuidora ficticia con un año de compras, pedidos y
+pagos. Los datos vuelven a su estado original todos los días a las 04:00.
+
+### Empezar con datos propios
+
+El modo **strict** parte con la base vacía y pide usuario y contraseña. Se elige **antes** del primer
+arranque, en el `.env`:
+
+```
+AUTH_MODE=strict
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=una-clave-propia
+```
+
+Para una segunda instalación junto a la demo, usa otra copia de la carpeta con otros puertos y otro
+nombre: `COMPOSE_PROJECT_NAME=mi-empresa` en su `.env`.
 
 ## Segunda vez en adelante
 
@@ -115,6 +128,7 @@ Desde la carpeta del proyecto:
 | Una migración nueva en `Nexo-backend/prisma/migrations` | `docker compose restart backend`: se aplica al arrancar |
 | El archivo `.env` | `docker compose up -d`. Con `restart` no se vuelve a leer |
 | Los puertos del `.env` | `docker compose up -d --build` |
+| Bajaste una versión nueva con `git pull` | `docker compose up -d --build` |
 
 ## Sin Docker
 
@@ -144,7 +158,7 @@ Necesitas además **Node 22** y **Python 3.11**, y el `.env` de la raíz ya crea
    cd Nexo-backend
    npm ci
    npx prisma migrate deploy
-   ADMIN_USERNAME=admin ADMIN_PASSWORD=admin npm run prisma:seed
+   npm run prisma:seed
    npm run start:dev
    ```
 
@@ -154,7 +168,6 @@ Necesitas además **Node 22** y **Python 3.11**, y el `.env` de la raíz ya crea
 
    ```
    API_BASE_URL=http://localhost:3001/api
-   AUTH_MODE=demo
    ```
 
 5. **Instalar y arrancar el frontend**, en otra terminal.
@@ -167,7 +180,7 @@ Necesitas además **Node 22** y **Python 3.11**, y el `.env` de la raíz ya crea
    reflex run
    ```
 
-   Resultado: http://localhost:3000 abre el dashboard.
+   Resultado: http://localhost:3000 muestra los perfiles para entrar.
 
 Las siguientes veces basta con el paso 1, `npm run start:dev` y `reflex run` (con el entorno virtual
 activado). Se detienen con `Ctrl` + `C`. Para levantar solo uno de los dos, omite los pasos del otro.
@@ -190,11 +203,11 @@ Los puertos se cambian en `.env`: `FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_HOS
 
 | Dónde | Usuario | Contraseña |
 |---|---|---|
-| Nexo, administrador | `admin` | `admin` |
-| Nexo, usuario de demostración | `demo` | `demo` |
+| Nexo en modo demo | Se elige un perfil | No pide |
+| Nexo en modo strict | `ADMIN_USERNAME` del `.env` | `ADMIN_PASSWORD` del `.env` |
 | PostgreSQL, base `nexo` | `nexo` | `cambiar_en_produccion` |
 
-Los usuarios de Finanzas, Vendedor y Técnico los crea el administrador en la pantalla **Usuarios**.
+En modo strict, las demás cuentas las crea el administrador en **Usuarios**, dentro del menú de su cuenta.
 
 ## Problemas frecuentes
 
@@ -202,10 +215,16 @@ Los usuarios de Finanzas, Vendedor y Técnico los crea el administrador en la pa
 |---|---|
 | `port is already allocated` | Otro programa usa ese puerto. Ciérralo o cambia el puerto en `.env` |
 | Un contenedor queda `unhealthy` o se reinicia | Mira el motivo con `docker compose logs backend` |
-| La demo terminó y pide iniciar sesión | Es lo esperado. Entra con `admin` / `admin`, o borra los datos del sitio en el navegador para empezar otra |
-| Pide iniciar sesión aunque el modo sea demo | `AUTH_MODE` debe ser igual en ambos servicios. Corrige `.env` y ejecuta `docker compose up -d` |
+| El backend no arranca y dice que la base no es de demo | `AUTH_MODE` cambió después de crear la base, o la base es de una versión anterior con datos. Usa `strict` |
+| "Demasiadas entradas a la demo" o "contraseñas equivocadas" | Es un límite por visitante. Espera lo que indica el mensaje, o reinicia el backend con `docker compose restart backend` |
 | El botón "Iniciar sesión" no hace nada | La página perdió la conexión. Recarga con `Ctrl` + `Shift` + `R` |
 | Entra y vuelve a `/login` | Quedó una sesión vieja en el navegador. Borra los datos del sitio o usa una ventana de incógnito |
-| "Credenciales incorrectas" con `admin` / `admin` | La base se creó con otra contraseña en `ADMIN_PASSWORD`. Cambiar el `.env` después no la modifica |
+| "Credenciales incorrectas" con el administrador | La base se creó con otra contraseña en `ADMIN_PASSWORD`. Cambiar el `.env` después no la modifica |
 | Las pantallas abren vacías o con error | El backend no está arriba: revisa `docker compose ps` |
 | Las llamadas a la API no aparecen en el navegador | Es normal: las hace el servidor de la interfaz. Míralas con `docker compose logs -f backend` |
+
+## Publicar en un servidor
+
+La carpeta [`deploy/`](deploy) tiene lo necesario para un servidor que ya use Caddy: `compose.yml`, sin
+puertos abiertos; `nexo.caddy`, con el sitio; y `.env.example`, con las claves por completar. Para probarlo
+antes en tu computador, con HTTPS, sigue la primera línea de [`deploy/local/compose.yml`](deploy/local/compose.yml).

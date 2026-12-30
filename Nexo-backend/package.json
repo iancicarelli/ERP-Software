@@ -13,8 +13,10 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "prisma:seed": "prisma db seed",
+    "demo:reiniciar": "sh prisma/sembrar.sh --reiniciar-demo",
     "test": "jest",
     "test:watch": "jest --watch",
+    "test:db": "jest --config jest.db.config.js",
     "test:cov": "jest --coverage"
   },
   "prisma": {

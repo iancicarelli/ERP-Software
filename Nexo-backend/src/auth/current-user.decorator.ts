@@ -12,6 +12,7 @@ import { AuthenticatedUser } from './auth.types';
  * devuelve `added_by_username`, y ese dato sale de acá, no del payload.
  */
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, context: ExecutionContext): AuthenticatedUser | undefined =>
-    context.switchToHttp().getRequest<{ user?: AuthenticatedUser }>().user,
+  (_data: unknown, context: ExecutionContext): AuthenticatedUser =>
+    // Fuera de `@Public()`, el guard ya puso el usuario.
+    context.switchToHttp().getRequest<{ user: AuthenticatedUser }>().user,
 );

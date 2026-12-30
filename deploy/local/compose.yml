@@ -1,0 +1,25 @@
+# Prueba la publicación completa en tu equipo, con HTTPS y sin dominio:
+#
+#   cd deploy
+#   docker compose -f compose.yml -f local/compose.yml up -d --build
+#
+# Abre https://localhost. El certificado lo firma Caddy, así que el navegador
+# avisa la primera vez. Usa los puertos 80 y 443: tienen que estar libres.
+name: nexo-publicacion-local
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./local/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on: [frontend]
+    networks: [proxy]
+
+networks:
+  proxy:
+    name: nexo-publicacion-local
+    external: false

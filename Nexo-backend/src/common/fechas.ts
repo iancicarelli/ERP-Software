@@ -117,3 +117,55 @@ export function zonaHorariaValida(zona: string): boolean {
     return false;
   }
 }
+
+/** El día de hoy en `DASHBOARD_TIMEZONE`, como fecha de calendario. */
+export function hoy(): Date {
+  return diaDeCalendarioEn(process.env.DASHBOARD_TIMEZONE || ZONA_POR_DEFECTO);
+}
+
+export function sumarDias(fecha: Date, dias: number): Date {
+  const resultado = new Date(fecha);
+  resultado.setUTCDate(resultado.getUTCDate() + dias);
+  return resultado;
+}
+
+/** Un instante escrito en hora local, para mostrar: "30-12-2026 15:04". */
+export function horaLocal(instante: Date | null): string | null {
+  if (!instante) return null;
+  const partes = new Intl.DateTimeFormat('es-CL', {
+    timeZone: process.env.DASHBOARD_TIMEZONE || ZONA_POR_DEFECTO,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instante);
+  const p = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? '';
+  return `${p('day')}-${p('month')}-${p('year')} ${p('hour')}:${p('minute')}`;
+}
+
+/** El instante en que empieza ese día de calendario en `DASHBOARD_TIMEZONE`. */
+export function inicioDelDia(dia: Date): Date {
+  const zona = process.env.DASHBOARD_TIMEZONE || ZONA_POR_DEFECTO;
+  const desfase = (instante: Date): number => {
+    const partes = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: zona,
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: 'numeric',
+        hourCycle: 'h23',
+      })
+        .formatToParts(instante)
+        .map(({ type, value }) => [type, Number(value)]),
+    );
+    const local = Date.UTC(partes.year, partes.month - 1, partes.day, partes.hour, partes.minute);
+    return local - instante.getTime();
+  };
+  // Dos pasadas: el desfase puede cambiar entre la medianoche UTC y la local.
+  const aproximado = new Date(dia.getTime() - desfase(dia));
+  return new Date(dia.getTime() - desfase(aproximado));
+}

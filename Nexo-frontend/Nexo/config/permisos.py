@@ -1,37 +1,55 @@
 """
-Qué pantallas abre cada rol.
+Qué muestra la interfaz a cada rol.
 
-Esto solo evita mostrar pantallas que darían error: el que autoriza es el
-backend, con `@Roles()` en cada ruta (la tabla está en `auth/permisos.spec.ts`).
+Solo evita ofrecer lo que daría error: el que autoriza es el backend, con
+`@Roles()` en cada ruta (la tabla completa está en `auth/permisos.spec.ts`).
 """
 
 ADMIN = frozenset({"admin"})
+VENTAS = frozenset({"admin", "vendedor"})
+BODEGA = frozenset({"admin", "bodega"})
 FINANZAS = frozenset({"admin", "finanzas"})
-EDITAN = frozenset({"admin", "vendedor"})
-SIN_TECNICO = frozenset({"admin", "finanzas", "vendedor"})
+OFICINA = frozenset({"admin", "vendedor", "bodega", "finanzas"})
+TODOS = OFICINA | {"repartidor"}
 
 NOMBRES_DE_ROL = {
     "admin": "Administrador",
-    "finanzas": "Finanzas",
     "vendedor": "Vendedor",
-    "tecnico": "Técnico",
+    "bodega": "Bodega",
+    "repartidor": "Repartidor",
+    "finanzas": "Finanzas",
 }
 
-# Las rutas que no están acá las abre cualquiera que haya entrado.
-RUTAS_RESTRINGIDAS = {
-    "/": SIN_TECNICO,
-    "/metrics": SIN_TECNICO,
-    "/tickets": SIN_TECNICO,
-    "/payments": SIN_TECNICO,
-    "/transfers": SIN_TECNICO,
-    "/client/add": EDITAN,
-    "/direction/add": EDITAN,
-    "/service/add": EDITAN,
-    "/order/add": EDITAN,
-    "/users": ADMIN,
+SECCIONES = {
+    "Inicio": TODOS,
+    "Compras": BODEGA | FINANZAS,
+    "Productos": VENTAS | BODEGA,
+    "Pedidos": OFICINA,
+    "Despachos": TODOS - {"finanzas"},
+    "Clientes": VENTAS | FINANZAS,
+    "Finanzas": FINANZAS,
+    "Métricas": FINANZAS,
+}
+
+# Por comienzo de la dirección; gana la más larga.
+RUTAS = {
+    "/": TODOS,
+    "/compras": SECCIONES["Compras"],
+    "/compras/nueva": BODEGA,
+    "/productos": SECCIONES["Productos"],
+    "/pedidos": SECCIONES["Pedidos"],
+    "/pedidos/nuevo": VENTAS,
+    "/despachos": SECCIONES["Despachos"],
+    "/despachos/zonas": OFICINA - {"finanzas"},
+    "/clientes": SECCIONES["Clientes"],
+    "/finanzas": SECCIONES["Finanzas"],
+    "/metricas": SECCIONES["Métricas"],
+    "/usuarios": ADMIN,
 }
 
 
-def inicio_de(rol: str) -> str:
-    """A dónde va cada uno al entrar: el técnico no tiene dashboard."""
-    return "/orders" if rol == "tecnico" else "/"
+def puede_abrir(ruta: str, rol: str) -> bool:
+    if ruta.endswith("/editar"):
+        return rol in (VENTAS if ruta.startswith("/pedidos/") else BODEGA)
+    prefijos = [r for r in RUTAS if r == "/" or ruta == r or ruta.startswith(f"{r}/")]
+    return rol in RUTAS[max(prefijos, key=len)]

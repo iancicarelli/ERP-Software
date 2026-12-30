@@ -1,60 +1,53 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 
 import { AuthenticatedUser, hashPassword } from '../auth';
-import { PaginationParams } from '../common';
+import { PaginationParams, vacioANull } from '../common';
+import { esPerfilDemo } from '../demo/perfiles';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsuarioCreateDto, UsuarioUpdateDto } from './dto/usuario.dto';
 
-/** `select` explícito: el hash de la contraseña no sale nunca de la base. */
+// `select` explícito: el hash de la contraseña no sale nunca.
 const USUARIO_SELECT = {
   id: true,
   username: true,
+  nombre: true,
   email: true,
   rol: true,
+  vehiculo: true,
   is_active: true,
   date_joined: true,
-  tecnico: { select: { id: true, nombre1: true, apellido1: true, apellido2: true } },
 } satisfies Prisma.UsuarioSelect;
-
-type UsuarioFila = Prisma.UsuarioGetPayload<{ select: typeof USUARIO_SELECT }>;
 
 @Injectable()
 export class UsuariosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
-  async listar({
-    skip,
-    take,
-  }: PaginationParams): Promise<[number, Record<string, unknown>[]]> {
+  async listar({ skip, take }: PaginationParams) {
     const [count, filas] = await this.prisma.$transaction([
       this.prisma.usuario.count(),
-      this.prisma.usuario.findMany({
-        select: USUARIO_SELECT,
-        orderBy: { id: 'asc' },
-        skip,
-        take,
-      }),
+      this.prisma.usuario.findMany({ select: USUARIO_SELECT, orderBy: { id: 'asc' }, skip, take }),
     ]);
-
-    return [count, filas.map(serializar)];
+    return [count, filas] as const;
   }
 
-  async crear(dto: UsuarioCreateDto): Promise<Record<string, unknown>> {
-    const tecnico = dto.rol === 'tecnico' ? await this.tecnicoLibre(dto.tecnico) : null;
-
+  async crear(dto: UsuarioCreateDto) {
     try {
-      const usuario = await this.prisma.usuario.create({
+      return await this.prisma.usuario.create({
         data: {
           username: dto.username,
+          nombre: vacioANull(dto.nombre),
           email: dto.email || null,
           rol: dto.rol,
+          vehiculo: vacioANull(dto.vehiculo),
           password: await hashPassword(dto.password),
-          ...(tecnico && { tecnico: { connect: { id: tecnico } } }),
         },
         select: USUARIO_SELECT,
       });
-      return serializar(usuario);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new BadRequestException({ username: ['Ya existe un usuario con ese nombre.'] });
@@ -63,103 +56,65 @@ export class UsuariosService {
     }
   }
 
-  async actualizar(
-    id: number,
-    dto: UsuarioUpdateDto,
-    actual: AuthenticatedUser,
-  ): Promise<Record<string, unknown>> {
-    const usuario = await this.prisma.usuario.findUnique({
-      where: { id },
-      select: USUARIO_SELECT,
-    });
-    if (!usuario) throw new NotFoundException('No encontrado.');
-
+  async actualizar(id: number, dto: UsuarioUpdateDto, actual: AuthenticatedUser) {
+    const usuario = await this.buscarEditable(id);
     const rol = dto.rol ?? usuario.rol;
 
-    // Alcanza con esto para que siempre quede un administrador: el que hace el
-    // cambio lo sigue siendo.
+    // Sin esto, el único administrador puede dejar el sistema sin administrador.
     if (id === actual.id && (rol !== 'admin' || dto.is_active === false)) {
       throw new BadRequestException({
-        detail: 'No podés desactivar tu propia cuenta ni quitarte el rol de administrador.',
+        detail: 'No puedes desactivar tu propia cuenta ni quitarte el rol de administrador.',
       });
     }
-
-    const data: Prisma.UsuarioUpdateInput = {
-      email: dto.email === undefined ? undefined : dto.email || null,
-      rol: dto.rol,
-      is_active: dto.is_active,
-    };
-
-    if (rol === 'tecnico') {
-      if (dto.tecnico !== undefined || dto.rol !== undefined) {
-        const tecnico = await this.tecnicoLibre(dto.tecnico ?? usuario.tecnico?.id, id);
-        data.tecnico = { connect: { id: tecnico } };
+    // Un despacho pendiente sin repartidor no lo vería nadie.
+    if (usuario.rol === 'repartidor' && (rol !== 'repartidor' || dto.is_active === false)) {
+      const pendientes = await this.prisma.despacho.count({
+        where: { repartidor_id: id, estado: { in: ['programado', 'en_ruta', 'no_entregado'] } },
+      });
+      if (pendientes > 0) {
+        throw new BadRequestException({
+          detail: `Tiene ${pendientes} despacho(s) sin entregar. Asígnalos antes a otra persona.`,
+        });
       }
-    } else if (usuario.tecnico) {
-      data.tecnico = { disconnect: true };
     }
 
     const [actualizado] = await this.prisma.$transaction([
-      this.prisma.usuario.update({ where: { id }, data, select: USUARIO_SELECT }),
-      // Sin esto, reactivar la cuenta reviviría las sesiones que tenía abiertas.
-      ...(dto.is_active === false
-        ? [this.prisma.sesion.deleteMany({ where: { usuario_id: id } })]
-        : []),
+      this.prisma.usuario.update({
+        where: { id },
+        data: {
+          nombre: vacioANull(dto.nombre),
+          email: dto.email === undefined ? undefined : dto.email || null,
+          rol: dto.rol,
+          vehiculo: vacioANull(dto.vehiculo),
+          is_active: dto.is_active,
+        },
+        select: USUARIO_SELECT,
+      }),
+      ...(dto.is_active === false ? [this.prisma.sesion.deleteMany({ where: { usuario_id: id } })] : []),
     ]);
-
-    return serializar(actualizado);
+    return actualizado;
   }
 
-  /** Cierra las demás sesiones de esa cuenta, salvo la de quien hace el cambio. */
-  async cambiarPassword(
-    id: number,
-    password: string,
-    actual: AuthenticatedUser,
-  ): Promise<void> {
-    if (!(await this.prisma.usuario.count({ where: { id } }))) {
-      throw new NotFoundException('No encontrado.');
-    }
-
+  /** Cierra las demás sesiones de esa cuenta. */
+  async cambiarPassword(id: number, password: string, actual: AuthenticatedUser): Promise<void> {
+    await this.buscarEditable(id);
     await this.prisma.$transaction([
       this.prisma.usuario.update({
         where: { id },
         data: { password: await hashPassword(password) },
         select: { id: true },
       }),
-      this.prisma.sesion.deleteMany({
-        where: { usuario_id: id, ...(actual.sid && { id: { not: actual.sid } }) },
-      }),
+      this.prisma.sesion.deleteMany({ where: { usuario_id: id, id: { not: actual.sid } } }),
     ]);
   }
 
-  /** Valida la ficha: el `connect` de Prisma se la quitaría a quien la tenga. */
-  private async tecnicoLibre(
-    tecnicoId: number | null | undefined,
-    usuarioId?: number,
-  ): Promise<number> {
-    const error = (mensaje: string) => new BadRequestException({ tecnico: [mensaje] });
-
-    if (!tecnicoId) throw error('El rol técnico necesita un técnico asociado.');
-
-    const tecnico = await this.prisma.tecnico.findUnique({
-      where: { id: tecnicoId },
-      select: { usuario_id: true },
-    });
-    if (!tecnico) throw error('El técnico indicado no existe.');
-    if (tecnico.usuario_id !== null && tecnico.usuario_id !== usuarioId) {
-      throw error('Ese técnico ya tiene una cuenta.');
+  /** En la demo, los perfiles son de todos los visitantes: no se tocan. */
+  private async buscarEditable(id: number) {
+    const usuario = await this.prisma.usuario.findUnique({ where: { id }, select: USUARIO_SELECT });
+    if (!usuario) throw new NotFoundException('No encontrado.');
+    if (this.config.get('AUTH_MODE') === 'demo' && esPerfilDemo(usuario.username)) {
+      throw new ForbiddenException('Los perfiles de la demo no se pueden modificar.');
     }
-
-    return tecnicoId;
+    return usuario;
   }
-}
-
-function serializar({ tecnico, ...usuario }: UsuarioFila): Record<string, unknown> {
-  return {
-    ...usuario,
-    tecnico: tecnico?.id ?? null,
-    tecnico_str: tecnico
-      ? [tecnico.nombre1, tecnico.apellido1, tecnico.apellido2].filter(Boolean).join(' ')
-      : null,
-  };
 }

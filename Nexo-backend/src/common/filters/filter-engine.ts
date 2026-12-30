@@ -1,4 +1,5 @@
 import { INT4_MAX, INT4_MIN, SMALLINT_MAX, SMALLINT_MIN } from '../enteros';
+import { inicioDelDia } from '../fechas';
 import { fragmentosDeRut } from '../rut';
 import {
   CountFilterRequest,
@@ -45,9 +46,12 @@ export class FilterEngine {
         case 'exact': {
           const values = allValues(query[key]);
           if (values.length === 0) break;
+          const { valores } = def;
           const casted = castAll(values, def.cast ?? 'string');
           if (casted.length === 0) break;
-          const leaf = igualAAlguno(casted, def.cast);
+          const leaf = valores
+            ? { in: casted.filter((valor) => valores.includes(valor as string)) }
+            : igualAAlguno(casted, def.cast);
           clauses.push(nest(def.field, leaf, def.scope));
           break;
         }
@@ -85,12 +89,16 @@ export class FilterEngine {
         }
 
         case 'daterange': {
-          const after = castOne(firstValue(query[`${key}_after`]), 'date');
+          const dia = (valor: unknown): unknown => {
+            const fecha = castOne(firstValue(valor), 'date') as Date | undefined;
+            return fecha && def.instante ? inicioDelDia(fecha) : fecha;
+          };
+          const after = dia(query[`${key}_after`]);
           if (after !== undefined) {
             clauses.push(nest(def.field, { gte: after }, def.scope));
           }
           // Límite superior EXCLUSIVO — ver DateRangeFilterDef.
-          const before = castOne(firstValue(query[`${key}_before`]), 'date');
+          const before = dia(query[`${key}_before`]);
           if (before !== undefined) {
             clauses.push(nest(def.field, { lt: before }, def.scope));
           }

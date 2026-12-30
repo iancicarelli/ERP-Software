@@ -16,10 +16,15 @@ import { ROLES_KEY, ROLES_POR_ACCION_KEY, TODOS_LOS_ROLES } from './roles.decora
 type Fn = (...args: unknown[]) => unknown;
 
 const ADMIN = 'admin';
+const VENTAS = 'admin vendedor';
+const BODEGA = 'admin bodega';
 const FINANZAS = 'admin finanzas';
-const EDITAN = 'admin vendedor';
-const SIN_TECNICO = 'admin finanzas vendedor';
-const TODOS = 'admin finanzas tecnico vendedor';
+const INVENTARIO = 'admin bodega vendedor';
+const COMPRAS = 'admin bodega finanzas';
+const CLIENTES = 'admin finanzas vendedor';
+const OFICINA = 'admin bodega finanzas vendedor';
+const REPARTO = 'admin bodega repartidor vendedor';
+const TODOS = 'admin bodega finanzas repartidor vendedor';
 
 const ESPERADO: Record<string, string> = {
   'POST token': 'público',
@@ -27,69 +32,127 @@ const ESPERADO: Record<string, string> = {
   'POST token/verify': 'público',
   'POST token/logout': 'público',
   'GET health': 'público',
+  'GET demo/perfiles': 'público',
+  'POST demo/entrar': 'público',
 
-  'GET dashboard/stats': SIN_TECNICO,
+  'GET inicio': TODOS,
+  'GET metricas/:seccion': FINANZAS,
 
-  'GET clientes': TODOS,
-  'GET clientes/all-ids': TODOS,
-  'GET clientes/:id': TODOS,
-  'POST clientes': EDITAN,
-  'PUT clientes/:id': EDITAN,
+  'GET productos': INVENTARIO,
+  'GET productos/all-ids': INVENTARIO,
+  'POST productos/bulk-action': INVENTARIO,
+  'GET productos/:id': INVENTARIO,
+  'POST productos': BODEGA,
+  'PUT productos/:id': BODEGA,
+  'DELETE productos/:id': ADMIN,
+
+  'GET categorias': INVENTARIO,
+  'GET categorias/:id': INVENTARIO,
+  'POST categorias': BODEGA,
+  'PUT categorias/:id': BODEGA,
+  'DELETE categorias/:id': ADMIN,
+
+  'GET movimientos': INVENTARIO,
+  'GET movimientos/all-ids': INVENTARIO,
+  'POST movimientos': BODEGA,
+  'POST movimientos/bulk-action': BODEGA,
+
+  'GET proveedores': COMPRAS,
+  'GET proveedores/:id': COMPRAS,
+  'POST proveedores': BODEGA,
+  'PUT proveedores/:id': BODEGA,
+  'DELETE proveedores/:id': ADMIN,
+
+  'GET compras': COMPRAS,
+  'GET compras/all-ids': COMPRAS,
+  'POST compras/bulk-action': FINANZAS,
+  'GET compras/:id': COMPRAS,
+  'POST compras': BODEGA,
+  'PUT compras/:id': BODEGA,
+  'DELETE compras/:id': ADMIN,
+  'POST compras/:id/accion': ADMIN,
+  'POST compras/:id/recepciones': BODEGA,
+  'GET recepciones': COMPRAS,
+
+  'GET clientes': CLIENTES,
+  'GET clientes/all-ids': CLIENTES,
+  'POST clientes/bulk-action': FINANZAS,
+  'GET clientes/:id': CLIENTES,
+  'POST clientes': VENTAS,
+  'PUT clientes/:id': VENTAS,
   'DELETE clientes/:id': ADMIN,
-  'POST clientes/bulk-action': TODOS,
-  'POST clientes/bulk-action exportar_clientes_csv': FINANZAS,
 
-  'GET direcciones': TODOS,
-  'GET direcciones/:id': TODOS,
-  'POST direcciones': EDITAN,
-  'PUT direcciones/:id': EDITAN,
+  'GET direcciones': CLIENTES,
+  'GET direcciones/:id': CLIENTES,
+  'POST direcciones': VENTAS,
+  'PUT direcciones/:id': VENTAS,
   'DELETE direcciones/:id': ADMIN,
 
-  'GET servicios': TODOS,
-  'GET servicios/:id': TODOS,
-  'POST servicios': EDITAN,
-  'PUT servicios/:id': EDITAN,
-  'DELETE servicios/:id': ADMIN,
+  'GET pedidos': OFICINA,
+  'GET pedidos/all-ids': OFICINA,
+  'POST pedidos/bulk-action': FINANZAS,
+  'GET pedidos/:id': OFICINA,
+  'POST pedidos': VENTAS,
+  'PUT pedidos/:id': VENTAS,
+  'DELETE pedidos/:id': ADMIN,
+  'POST pedidos/:id/accion': ADMIN,
+  'POST pedidos/:id/accion confirmar': VENTAS,
+  'POST pedidos/:id/accion anular': VENTAS,
+  'POST pedidos/:id/accion preparar': BODEGA,
+  'POST pedidos/:id/accion entregar': BODEGA,
 
-  'GET ordenes': TODOS,
-  'GET ordenes/all-ids': TODOS,
-  'GET ordenes/:id': TODOS,
-  'POST ordenes': EDITAN,
-  'PUT ordenes/:id': EDITAN,
-  'PATCH ordenes/:id': 'admin tecnico vendedor',
-  'DELETE ordenes/:id': ADMIN,
-  'POST ordenes/bulk-action': TODOS,
-  'POST ordenes/bulk-action exportar_ordenes_csv': FINANZAS,
-  'GET notas-ordenes': TODOS,
-  'POST notas-ordenes': 'admin tecnico vendedor',
+  'GET despachos': REPARTO,
+  'GET despachos/all-ids': REPARTO,
+  'POST despachos/bulk-action': REPARTO,
+  'GET despachos/:id': REPARTO,
+  'POST despachos': BODEGA,
+  'PUT despachos/:id': BODEGA,
+  'POST despachos/bulk-action exportar_csv': BODEGA,
+  'GET despachos/:id/guia': REPARTO,
+  'POST despachos/:id/accion': 'admin bodega repartidor',
+  'POST despachos/:id/notas': REPARTO,
 
-  'GET pagos': SIN_TECNICO,
-  'GET pagos/all-ids': SIN_TECNICO,
+  'GET pagos': FINANZAS,
+  'GET pagos/all-ids': FINANZAS,
+  'POST pagos': FINANZAS,
   'POST pagos/import': FINANZAS,
-  'POST pagos/bulk-action': SIN_TECNICO,
-  'POST pagos/bulk-action exportar_pagos_csv': FINANZAS,
+  'POST pagos/bulk-action': FINANZAS,
+  'GET pagos/:id': FINANZAS,
+  'GET pagos/:id/sugerencias': FINANZAS,
+  'PATCH pagos/:id': FINANZAS,
+  'DELETE pagos/:id': ADMIN,
 
-  'GET transferencias': SIN_TECNICO,
-  'GET transferencias/all-ids': SIN_TECNICO,
+  'GET transferencias': FINANZAS,
+  'GET transferencias/all-ids': FINANZAS,
   'POST transferencias/import': FINANZAS,
   'POST transferencias/bulk-action': FINANZAS,
+  'GET transferencias/:id': FINANZAS,
+  'GET transferencias/:id/sugerencias': FINANZAS,
   'PATCH transferencias/:id': FINANZAS,
-  'PUT transferencias/:id': FINANZAS,
+
+  'GET pagos-proveedores': FINANZAS,
+  'GET pagos-proveedores/all-ids': FINANZAS,
+  'POST pagos-proveedores': FINANZAS,
+  'POST pagos-proveedores/bulk-action': FINANZAS,
+  'DELETE pagos-proveedores/:id': ADMIN,
 
   'GET usuarios': ADMIN,
   'POST usuarios': ADMIN,
   'PATCH usuarios/:id': ADMIN,
   'POST usuarios/:id/password': ADMIN,
 
-  'GET zonas': TODOS,
-  'GET sectores': TODOS,
-  'GET elementos': TODOS,
-  'GET causadebajas': TODOS,
-  'GET servicios-ordenes': TODOS,
-  'GET estados-ordenes': TODOS,
-  'GET causas-ordenes': TODOS,
-  'GET tecnicos-ordenes': TODOS,
-  'GET vendedores-ordenes': TODOS,
+  'GET zonas': OFICINA,
+  'POST zonas': ADMIN,
+  'PUT zonas/:id': ADMIN,
+  'DELETE zonas/:id': ADMIN,
+
+  'GET sectores': OFICINA,
+  'POST sectores': ADMIN,
+  'PUT sectores/:id': ADMIN,
+  'DELETE sectores/:id': ADMIN,
+
+  'GET vendedores': OFICINA,
+  'GET repartidores': OFICINA,
 };
 
 function controladoresDe(modulo: unknown, vistos = new Set<unknown>()): Fn[] {
@@ -157,7 +220,7 @@ describe('permisos de la API', () => {
     expect(declarado).toEqual(ESPERADO);
   });
 
-  it('la tabla cubre los cuatro roles', () => {
+  it('la tabla cubre los cinco roles', () => {
     expect(TODOS).toBe([...TODOS_LOS_ROLES].sort().join(' '));
   });
 });

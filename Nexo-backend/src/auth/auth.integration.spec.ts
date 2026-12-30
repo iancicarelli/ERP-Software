@@ -18,6 +18,7 @@ import { AuthModule } from './auth.module';
 import { GRACIA_REFRESH_MS } from './auth.service';
 import { AuthenticatedUser, JwtPayload } from './auth.types';
 import { CurrentUser } from './current-user.decorator';
+import { LimitesService } from './limites';
 import { hashPassword } from './password';
 import { Public } from './public.decorator';
 import { Roles, RolesPorAccion, TODOS_LOS_ROLES } from './roles.decorator';
@@ -198,6 +199,9 @@ describe('Autenticación JWT sobre HTTP', () => {
     baseUrl = await app.getUrl();
     jwt = app.get(JwtService);
   });
+
+  // Acá se falla la contraseña a propósito más veces de las que se permiten.
+  beforeEach(() => app.get(LimitesService).olvidar());
 
   afterAll(async () => {
     await app?.close();

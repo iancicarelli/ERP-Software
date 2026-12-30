@@ -1,64 +1,50 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Param,
-  Post,
-  Put,
-  Query,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 
-import { Roles, TODOS_LOS_ROLES } from '../auth';
-import { IdPipe, paginated, Pagination, PaginationParams, RawQuery } from '../common';
+import { AuthenticatedUser, CurrentUser, FINANZAS, Roles, VENTAS } from '../auth';
+import { IdPipe, Pagination, PaginationParams, RawQuery } from '../common';
 import { DireccionesService } from './direcciones.service';
 import { DireccionWriteDto } from './dto/direccion.dto';
 
-/**
- * `/api/direcciones/` — Fase 5.
- *
- * | Ruta | Método | Status | Consumido por |
- * |------|--------|--------|---------------|
- * | `/direcciones/` | GET (`?cliente_id=`) | 200 | tabla del detalle de cliente, dropdown de servicios |
- * | `/direcciones/` | POST | **201** | alta de dirección |
- * | `/direcciones/{id}/` | GET | 200 | `DirectionDetailState` |
- * | `/direcciones/{id}/` | PUT | 200 | edición |
- * | `/direcciones/{id}/` | DELETE | **204** | botón de la tabla |
- */
-@Roles(...TODOS_LOS_ROLES)
+/** `/api/direcciones/`: a dónde se entrega. */
+@Roles(...new Set([...VENTAS, ...FINANZAS]))
 @Controller('direcciones')
 export class DireccionesController {
   constructor(private readonly direcciones: DireccionesService) {}
 
   @Get()
-  async listar(@Query() query: RawQuery, @Pagination() pagina: PaginationParams) {
-    const [count, resultados] = await this.direcciones.listar(query, pagina);
-    return paginated(count, resultados);
+  listar(
+    @Query() query: RawQuery,
+    @Pagination() pagina: PaginationParams,
+    @CurrentUser() usuario: AuthenticatedUser,
+  ) {
+    return this.direcciones.listado.pagina(query, pagina, usuario);
   }
 
   @Get(':id')
-  obtener(@Param('id', IdPipe) id: number) {
-    return this.direcciones.obtener(id);
+  obtener(@Param('id', IdPipe) id: number, @CurrentUser() usuario: AuthenticatedUser) {
+    return this.direcciones.listado.uno(id, usuario);
   }
 
-  @Roles('admin', 'vendedor')
+  @Roles(...VENTAS)
   @Post()
-  crear(@Body() dto: DireccionWriteDto) {
-    return this.direcciones.crear(dto);
+  async crear(@Body() dto: DireccionWriteDto, @CurrentUser() usuario: AuthenticatedUser) {
+    return this.direcciones.listado.uno(await this.direcciones.crear(dto), usuario);
   }
 
-  @Roles('admin', 'vendedor')
+  @Roles(...VENTAS)
   @Put(':id')
-  actualizar(@Param('id', IdPipe) id: number, @Body() dto: DireccionWriteDto) {
-    return this.direcciones.actualizar(id, dto);
+  async actualizar(
+    @Param('id', IdPipe) id: number,
+    @Body() dto: DireccionWriteDto,
+    @CurrentUser() usuario: AuthenticatedUser,
+  ) {
+    return this.direcciones.listado.uno(await this.direcciones.actualizar(id, dto), usuario);
   }
 
   @Roles('admin')
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  eliminar(@Param('id', IdPipe) id: number): Promise<void> {
+  @HttpCode(204)
+  eliminar(@Param('id', IdPipe) id: number) {
     return this.direcciones.eliminar(id);
   }
 }

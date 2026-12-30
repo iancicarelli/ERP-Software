@@ -1,47 +1,17 @@
 // ============================================================================
-// Nexo ERP — esquema de base de datos
+// Nexo ERP: esquema de base de datos
 // ----------------------------------------------------------------------------
-// Traducido desde `docs/historial/esquema-propuesto.md` (borrador inferido de los
-// DTOs del frontend) con los ajustes acordados en `docs/historial/roadmap-anterior.md` §2 y §5/Fase 1.
+// ERP para distribuidoras: comprar, recibir, vender, despachar y cobrar.
 //
-// Convenciones (ROADMAP §2/D2):
-//   - Los NOMBRES DE CAMPO son los que consume el frontend, en snake_case.
-//     No hay capa de transformación camelCase↔snake_case: lo que se ve acá es
-//     lo que viaja por la API.
-//   - Los modelos van en PascalCase singular (Prisma Client → `prisma.cliente`)
-//     con `@@map` a la tabla real en plural snake_case.
-//   - Montos en `Int` — CLP no tiene centavos (D5).
-//   - PK `Int` autoincremental (ver "Desvíos" más abajo).
-//
-// Desvíos respecto de docs/historial/esquema-propuesto.md, todos justificados por el contrato
-// que el frontend ya implementa:
-//
-//   1. PK `Int` (SERIAL) en vez de `BigInt` (BIGSERIAL). Prisma mapea BigInt a
-//      `bigint` de JS, que `JSON.stringify` no serializa: obligaría a un
-//      serializer especial en cada respuesta. Los DTOs del frontend declaran
-//      `id: int`. 2.1e9 filas es techo de sobra para este dominio.
-//   2. Nombres de columna de los catálogos: `zonas.zona`, `sectores.sector`,
-//      `estados_orden.estado`, `causas_orden.causa`, `causas_baja.causa`,
-//      `elementos.elemento` — no `nombre`. Los dropdowns leen exactamente esas
-//      claves (`states/relations/*_dropdown_state.py`).
-//   3. `tecnicos` y `vendedores` tienen `nombre1/apellido1/apellido2`, no un
-//      único `nombre`: así los arma el frontend y así los filtra
-//      (`vendedor_nombre1`, `tecnico_apellido1`).
-//   4. Se agrega el catálogo `servicios_orden`. `OrdersAddState` puebla el
-//      combo de servicio desde `/servicios-ordenes/`, que devuelve `{id,
-//      servicio}`, y manda ese id en `servicio`. Es un catálogo, NO la tabla
-//      `servicios` (los servicios contratados por un cliente, que no tienen
-//      columna de nombre). Por eso `OrdenTrabajo.servicio_id` apunta acá y no
-//      a `servicios`. ROADMAP §3.7 lo marca como candidato a colapsar con
-//      `/servicios/`: si eso se decide, se resuelve con una migración.
-//   5. D3 — zonas y sectores unificados: `sectores.zona_id` NOT NULL,
-//      `sectores.sector` UNIQUE global, borrado de zona con sectores RESTRICT.
-//   6. D4 — `clientes` NO tiene `sector_id`. `sector`/`zona` del
-//      `ClientDetailDTO` son derivados de solo lectura de la dirección
-//      principal. Validar contra negocio en la Fase 5 (pregunta abierta §8.3).
-//   7. `ordenes_trabajo` suma `fecha_ingreso` (el dashboard filtra por ella),
-//      `direccion` como texto libre (el PUT manda un string) y `tecnico2`
-//      como texto (idem — no es FK, ver `OrderDetailDTO.tecnico2: str`).
+//   - Los nombres de campo van en snake_case: lo que se ve acá es lo que viaja
+//     por la API. Los modelos, en PascalCase singular con `@@map` a la tabla.
+//   - Montos en `Int`: el peso chileno no usa centavos.
+//   - `stock`, `reservado`, `total` y `pagado` se guardan calculados. Solo los
+//     escriben `inventario/stock.ts` y `finanzas/saldos.ts`, siempre dentro de la
+//     transacción que los cambia.
+//   - Las tablas del sistema anterior (servicios, órdenes de trabajo, elementos)
+//     no se borraron: la migración `rediseno_distribuidora` las movió al esquema
+//     `anterior` de Postgres, que Prisma no usa.
 // ============================================================================
 
 generator client {
@@ -53,31 +23,42 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ── Usuarios / autenticación ────────────────────────────────────────────────
-// La Fase 3 monta el JWT sobre esta tabla. `password` guarda el hash argon2.
+// ── Usuarios y sesiones ─────────────────────────────────────────────────────
 
 /// Qué puede hacer cada uno: ver `@Roles()` en los controladores.
 enum Rol {
   admin
   finanzas
   vendedor
-  tecnico
+  repartidor
+  bodega
 }
 
 model Usuario {
   id          Int      @id @default(autoincrement())
   username    String   @unique @db.VarChar(150)
+  /// Nombre para mostrar. Si falta, se muestra el `username`.
+  nombre      String?  @db.VarChar(160)
   password    String   @db.VarChar(255)
   email       String?  @db.VarChar(254)
   is_active   Boolean  @default(true)
   /// El default es el rol con menos permisos.
-  rol         Rol      @default(tecnico)
+  rol         Rol      @default(repartidor)
+  /// Vehículo habitual de un repartidor.
+  vehiculo    String?  @db.VarChar(80)
   date_joined DateTime @default(now()) @db.Timestamptz(6)
 
-  notas_agregadas NotaOrden[] @relation("NotaAddedBy")
-  vendedor        Vendedor?
-  tecnico         Tecnico?
-  sesiones        Sesion[]
+  sesiones            Sesion[]
+  clientes            Cliente[]
+  pedidos             Pedido[]
+  despachos           Despacho[]
+  notas_despacho      NotaDespacho[]
+  movimientos         MovimientoStock[]
+  compras_solicitadas Compra[]          @relation("CompraSolicitada")
+  compras_enviadas    Compra[]          @relation("CompraEnviada")
+  recepciones         Recepcion[]
+  pagos_proveedor     PagoProveedor[]
+  actividades         Actividad[]
 
   @@map("usuarios")
 }
@@ -101,205 +82,322 @@ model Sesion {
   @@map("sesiones")
 }
 
-// ── Geografía: zonas y sectores (D3) ────────────────────────────────────────
+/// Una sola fila. `demo` se escribe únicamente al sembrar una base vacía con
+/// `AUTH_MODE=demo`, y es la condición para arrancar en ese modo y para que el
+/// reinicio diario pueda borrar datos.
+model Instalacion {
+  id            Int       @id @default(1)
+  demo          Boolean   @default(false)
+  reiniciada_en DateTime? @db.Timestamptz(6)
 
+  @@map("instalacion")
+}
+
+/// Quién hizo qué. Alimenta "Actividad reciente" del Inicio.
+model Actividad {
+  id         Int      @id @default(autoincrement())
+  usuario_id Int?
+  texto      String   @db.VarChar(240)
+  ruta       String?  @db.VarChar(120)
+  fecha      DateTime @default(now()) @db.Timestamptz(6)
+
+  usuario Usuario? @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
+
+  @@index([fecha])
+  @@map("actividades")
+}
+
+// ── Zonas y comunas ─────────────────────────────────────────────────────────
+
+/// Zona de reparto.
 model Zona {
   id   Int    @id @default(autoincrement())
   zona String @unique @db.VarChar(120)
 
   sectores Sector[]
-  ordenes  OrdenTrabajo[]
 
   @@map("zonas")
 }
 
+/// Comuna. Se llama `sector` en la base y en la API desde antes del rediseño.
 model Sector {
-  // UNIQUE global, no UNIQUE(sector, zona_id): los filtros del frontend mandan
-  // el sector como STRING de nombre (`?sector=Centro`, `?sector_sector=Centro`).
-  // Un nombre repetido entre zonas haría el filtro ambiguo. (ROADMAP D3)
-  sector String @unique @db.VarChar(120)
-
-  id      Int @id @default(autoincrement())
+  id      Int    @id @default(autoincrement())
+  /// Único en total, no por zona: los filtros mandan el nombre.
+  sector  String @unique @db.VarChar(120)
   zona_id Int
 
   zona Zona @relation(fields: [zona_id], references: [id], onDelete: Restrict)
 
   direcciones Direccion[]
-  ordenes     OrdenTrabajo[]
 
   @@index([zona_id])
   @@map("sectores")
 }
 
-// ── Catálogos ───────────────────────────────────────────────────────────────
+// ── Productos e inventario ──────────────────────────────────────────────────
 
-/// Planes / productos instalables (TV, internet, anexos…).
-model Elemento {
-  id         Int     @id @default(autoincrement())
-  elemento   String  @db.VarChar(160)
-  monto_base Int     @default(0)
-  activo     Boolean @default(true)
+model Categoria {
+  id     Int     @id @default(autoincrement())
+  nombre String  @unique @db.VarChar(80)
+  activo Boolean @default(true)
 
-  servicios Servicio[]
+  productos Producto[]
 
-  @@map("elementos")
+  @@map("categorias")
 }
 
-/// Catálogo del combo "servicio" del formulario de orden (`/servicios-ordenes/`).
-model ServicioOrden {
-  id       Int    @id @default(autoincrement())
-  servicio String @unique @db.VarChar(160)
-
-  ordenes OrdenTrabajo[]
-
-  @@map("servicios_orden")
+enum Unidad {
+  unidad
+  caja
+  metro
+  saco
 }
 
-model EstadoOrden {
-  id     Int    @id @default(autoincrement())
-  estado String @unique @db.VarChar(120)
-
-  ordenes OrdenTrabajo[]
-
-  @@map("estados_orden")
-}
-
-model CausaOrden {
-  id    Int    @id @default(autoincrement())
-  causa String @unique @db.VarChar(160)
-
-  ordenes OrdenTrabajo[]
-
-  @@map("causas_orden")
-}
-
-model CausaBaja {
-  id    Int    @id @default(autoincrement())
-  causa String @unique @db.VarChar(160)
-
-  clientes Cliente[]
-
-  @@map("causas_baja")
-}
-
-model Vendedor {
-  id         Int     @id @default(autoincrement())
-  nombre1    String  @db.VarChar(80)
-  apellido1  String  @db.VarChar(80)
-  apellido2  String? @db.VarChar(80)
-  activo     Boolean @default(true)
-  usuario_id Int?    @unique
-
-  usuario Usuario? @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
-
-  ordenes OrdenTrabajo[]
-
-  @@map("vendedores")
-}
-
-model Tecnico {
-  id         Int     @id @default(autoincrement())
-  nombre1    String  @db.VarChar(80)
-  apellido1  String  @db.VarChar(80)
-  apellido2  String? @db.VarChar(80)
-  activo     Boolean @default(true)
-  usuario_id Int?    @unique
-
-  usuario Usuario? @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
-
-  ordenes OrdenTrabajo[]
-
-  @@map("tecnicos")
-}
-
-// ── Clientes ────────────────────────────────────────────────────────────────
-// Fuente: `dtos/clients/client_detail_dto.py`.
-
-model Cliente {
+model Producto {
   id           Int     @id @default(autoincrement())
-  rut          String  @unique @db.VarChar(20)
-  rut_validado Boolean @default(false)
-
-  nombre1   String  @db.VarChar(80)
-  nombre2   String? @db.VarChar(80)
-  nombre3   String? @db.VarChar(80)
-  apellido1 String  @db.VarChar(80)
-  apellido2 String? @db.VarChar(80)
-
-  email String? @db.VarChar(254)
-  tel   String? @db.VarChar(30)
-
-  co_titular1 String? @db.VarChar(160)
-  co_titular2 String? @db.VarChar(160)
-
-  // `sector` / `zona` del DTO NO son columnas: se derivan de la dirección
-  // principal (D4). Ver el desvío 6 en la cabecera.
-
-  // Estado comercial
-  activo       Boolean   @default(false)
-  por_instalar Boolean   @default(false)
-  moroso       Boolean   @default(false)
-  moroso_desde DateTime? @db.Date
-  deuda        Int       @default(0)
-  monto_total  Int       @default(0)
-
-  // Flags de integraciones externas (ROADMAP R5: se persisten, las
-  // integraciones se posponen).
-  krill     Boolean @default(false)
-  defontana Boolean @default(false)
-  zammad    Boolean @default(false)
-
-  // Equipos / CPEs
-  cpes_todos     Int @default(0)
-  cpes_inactivos Int @default(0)
-
-  // Ciclo de vida
-  // La API la escribe con el día de Chile; `now()` daría el de UTC.
-  fecha_creacion   DateTime  @default(now()) @db.Date
-  fecha_de_baja    DateTime? @db.Date
-  causa_de_baja_id Int?
-
-  // Marcas varias
-  donacion           Boolean @default(false)
-  analogo            Boolean @default(false)
-  corte_poste        Boolean @default(false)
-  baja_por_renuncia  Boolean @default(false)
-  baja_por_morosidad Boolean @default(false)
+  codigo       String  @unique @db.VarChar(40)
+  nombre       String  @db.VarChar(160)
+  categoria_id Int
+  proveedor_id Int?
+  marca        String? @db.VarChar(80)
+  unidad       Unidad  @default(unidad)
+  precio       Int     @default(0)
+  /// Promedio ponderado de lo recibido. Lo cambia cada recepción.
+  costo        Int     @default(0)
+  /// Lo que hay en bodega. Incluye lo reservado.
+  stock        Int     @default(0)
+  /// Comprometido en pedidos confirmados o preparados. Disponible = stock - reservado.
+  reservado    Int     @default(0)
+  stock_minimo Int     @default(0)
+  activo       Boolean @default(true)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
-  causa_de_baja CausaBaja? @relation(fields: [causa_de_baja_id], references: [id], onDelete: SetNull)
+  categoria Categoria  @relation(fields: [categoria_id], references: [id], onDelete: Restrict)
+  proveedor Proveedor? @relation(fields: [proveedor_id], references: [id], onDelete: SetNull)
+
+  movimientos   MovimientoStock[]
+  lineas_compra LineaCompra[]
+  lineas_pedido LineaPedido[]
+
+  @@index([categoria_id])
+  @@index([proveedor_id])
+  @@map("productos")
+}
+
+enum TipoMovimiento {
+  entrada
+  salida
+  ajuste
+}
+
+/// No se edita ni se borra: un error se corrige con otro movimiento.
+model MovimientoStock {
+  id               Int            @id @default(autoincrement())
+  producto_id      Int
+  tipo             TipoMovimiento
+  /// Con signo: lo que cambia el stock.
+  cantidad         Int
+  stock_resultante Int
+  motivo           String         @db.VarChar(200)
+  usuario_id       Int?
+  compra_id        Int?
+  pedido_id        Int?
+  fecha            DateTime       @default(now()) @db.Timestamptz(6)
+
+  producto Producto @relation(fields: [producto_id], references: [id], onDelete: Restrict)
+  usuario  Usuario? @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
+  compra   Compra?  @relation(fields: [compra_id], references: [id], onDelete: SetNull)
+  pedido   Pedido?  @relation(fields: [pedido_id], references: [id], onDelete: SetNull)
+
+  @@index([producto_id, fecha])
+  @@index([fecha])
+  @@map("movimientos_stock")
+}
+
+// ── Compras ─────────────────────────────────────────────────────────────────
+
+model Proveedor {
+  id             Int     @id @default(autoincrement())
+  rut            String  @unique @db.VarChar(20)
+  nombre         String  @db.VarChar(160)
+  giro           String? @db.VarChar(120)
+  contacto       String? @db.VarChar(120)
+  email          String? @db.VarChar(254)
+  tel            String? @db.VarChar(30)
+  /// Días para pagar. 0 es al contado.
+  condicion_pago Int     @default(0)
+  activo         Boolean @default(true)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  compras   Compra[]
+  productos Producto[]
+
+  @@map("proveedores")
+}
+
+enum EstadoCompra {
+  borrador
+  enviada
+  parcial
+  recibida
+  anulada
+}
+
+model Compra {
+  id                Int          @id @default(autoincrement())
+  proveedor_id      Int
+  estado            EstadoCompra @default(borrador)
+  fecha             DateTime     @db.Date
+  fecha_esperada    DateTime?    @db.Date
+  vencimiento       DateTime?    @db.Date
+  notas             String?
+  solicitada_por_id Int?
+  enviada_por_id    Int?
+  enviada_en        DateTime?    @db.Timestamptz(6)
+  total             Int          @default(0)
+  pagado            Int          @default(0)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  proveedor      Proveedor @relation(fields: [proveedor_id], references: [id], onDelete: Restrict)
+  solicitada_por Usuario?  @relation("CompraSolicitada", fields: [solicitada_por_id], references: [id], onDelete: SetNull)
+  enviada_por    Usuario?  @relation("CompraEnviada", fields: [enviada_por_id], references: [id], onDelete: SetNull)
+
+  lineas      LineaCompra[]
+  recepciones Recepcion[]
+  pagos       PagoProveedor[]
+  movimientos MovimientoStock[]
+
+  @@index([proveedor_id])
+  @@index([estado])
+  @@index([fecha])
+  @@map("compras")
+}
+
+model LineaCompra {
+  id          Int @id @default(autoincrement())
+  compra_id   Int
+  producto_id Int
+  cantidad    Int
+  recibido    Int @default(0)
+  costo       Int @default(0)
+
+  compra      Compra           @relation(fields: [compra_id], references: [id], onDelete: Cascade)
+  producto    Producto         @relation(fields: [producto_id], references: [id], onDelete: Restrict)
+  recepciones LineaRecepcion[]
+
+  @@unique([compra_id, producto_id])
+  @@index([producto_id])
+  @@map("lineas_compra")
+}
+
+/// Una llegada de mercadería. Una compra puede tener varias.
+model Recepcion {
+  id         Int      @id @default(autoincrement())
+  compra_id  Int
+  documento  String?  @db.VarChar(60)
+  notas      String?
+  usuario_id Int?
+  fecha      DateTime @default(now()) @db.Timestamptz(6)
+
+  compra  Compra           @relation(fields: [compra_id], references: [id], onDelete: Restrict)
+  usuario Usuario?         @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
+  lineas  LineaRecepcion[]
+
+  @@index([compra_id])
+  @@index([fecha])
+  @@map("recepciones")
+}
+
+model LineaRecepcion {
+  id              Int @id @default(autoincrement())
+  recepcion_id    Int
+  linea_compra_id Int
+  cantidad        Int
+
+  recepcion    Recepcion   @relation(fields: [recepcion_id], references: [id], onDelete: Cascade)
+  linea_compra LineaCompra @relation(fields: [linea_compra_id], references: [id], onDelete: Restrict)
+
+  @@index([recepcion_id])
+  @@index([linea_compra_id])
+  @@map("lineas_recepcion")
+}
+
+model PagoProveedor {
+  id         Int      @id @default(autoincrement())
+  compra_id  Int
+  fecha      DateTime @db.Date
+  monto      Int
+  medio      String   @db.VarChar(40)
+  referencia String?  @db.VarChar(80)
+  usuario_id Int?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  compra  Compra   @relation(fields: [compra_id], references: [id], onDelete: Restrict)
+  usuario Usuario? @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
+
+  @@index([compra_id])
+  @@index([fecha])
+  @@map("pagos_proveedor")
+}
+
+// ── Clientes ────────────────────────────────────────────────────────────────
+
+enum TipoCliente {
+  persona
+  empresa
+}
+
+model Cliente {
+  id             Int         @id @default(autoincrement())
+  rut            String      @unique @db.VarChar(20)
+  tipo           TipoCliente @default(persona)
+  /// Nombre completo o razón social.
+  nombre         String      @db.VarChar(330)
+  giro           String?     @db.VarChar(120)
+  /// Con quién hablar en una empresa.
+  contacto       String?     @db.VarChar(160)
+  email          String?     @db.VarChar(254)
+  tel            String?     @db.VarChar(30)
+  /// Días para pagar. 0 es al contado.
+  condicion_pago Int         @default(0)
+  vendedor_id    Int?
+  activo         Boolean     @default(true)
+  notas          String?
+  fecha_creacion DateTime    @default(now()) @db.Date
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  vendedor Usuario? @relation(fields: [vendedor_id], references: [id], onDelete: SetNull)
 
   direcciones    Direccion[]
-  servicios      Servicio[]
-  ordenes        OrdenTrabajo[]
+  pedidos        Pedido[]
   pagos          Pago[]
   transferencias Transferencia[]
 
-  @@index([rut])
   @@index([activo])
-  @@index([moroso])
+  @@index([vendedor_id])
   @@index([fecha_creacion])
-  @@index([causa_de_baja_id])
   @@map("clientes")
 }
 
-// ── Direcciones ─────────────────────────────────────────────────────────────
-// Fuente: `dtos/addresses/direction_detail_dto.py`.
-
+/// Dirección de entrega.
 model Direccion {
-  id         Int  @id @default(autoincrement())
-  cliente_id Int
-  sector_id  Int?
-
+  id          Int     @id @default(autoincrement())
+  cliente_id  Int
+  sector_id   Int?
   activo      Boolean @default(true)
+  /// Una sola por cliente: lo garantiza un índice único parcial.
   principal   Boolean @default(false)
-  contrato    Int?
   sucursal    String? @db.VarChar(160)
   direccion   String
   coordenadas String? @db.VarChar(80)
-  monto       Int     @default(0)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
@@ -307,200 +405,138 @@ model Direccion {
   cliente Cliente @relation(fields: [cliente_id], references: [id], onDelete: Cascade)
   sector  Sector? @relation(fields: [sector_id], references: [id], onDelete: SetNull)
 
-  servicios Servicio[]
-  ordenes   OrdenTrabajo[]
+  pedidos Pedido[]
 
-  // NOTA: existe además un índice único PARCIAL
-  // `uq_direccion_principal ON direcciones (cliente_id) WHERE principal`
-  // —máximo una dirección principal por cliente—. Prisma no puede declarar
-  // índices parciales, así que vive en el SQL de la migración `init`.
-  // `prisma migrate diff` no lo ve: NO borrarlo al regenerar migraciones.
   @@index([cliente_id])
   @@index([sector_id])
   @@map("direcciones")
 }
 
-// ── Servicios contratados ───────────────────────────────────────────────────
-// Fuente: `dtos/service/service_detail_dto.py`.
+// ── Pedidos y despachos ─────────────────────────────────────────────────────
 
-model Servicio {
-  id           Int  @id @default(autoincrement())
-  cliente_id   Int
-  direccion_id Int?
-  elemento_id  Int
-
-  activo        Boolean @default(true)
-  cantidad      Int     @default(1)
-  monto         Int     @default(0)
-  /// false → el monto sale de `elementos.monto_base × cantidad`.
-  /// true  → monto manual. Confirmar con negocio en la Fase 6.
-  personalizado Boolean @default(false)
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @updatedAt @db.Timestamptz(6)
-
-  cliente   Cliente    @relation(fields: [cliente_id], references: [id], onDelete: Cascade)
-  direccion Direccion? @relation(fields: [direccion_id], references: [id], onDelete: SetNull)
-  elemento  Elemento   @relation(fields: [elemento_id], references: [id], onDelete: Restrict)
-
-  // NOTA: la migración `init` agrega a mano el CHECK
-  // `ck_servicios_cantidad_positiva (cantidad > 0)`. Prisma no soporta CHECKs
-  // en el DSL. Mismo cuidado que con el índice parcial de `direcciones`.
-  @@index([cliente_id])
-  @@index([elemento_id])
-  @@index([direccion_id])
-  @@map("servicios")
+enum EstadoPedido {
+  borrador
+  confirmado
+  preparado
+  despachado
+  entregado
+  anulado
 }
 
-// ── Órdenes de trabajo ──────────────────────────────────────────────────────
-// Fuente: `dtos/work_orders/order_detail_dto.py` + `orders_table_dto.py`.
-// ~60 campos: la entidad más grande del sistema.
-
-model OrdenTrabajo {
-  id         Int  @id @default(autoincrement())
-  cliente_id Int?
-
-  // Integración KoboToolbox (formulario de terreno). Se persisten aunque la
-  // integración todavía no exista (ROADMAP Fase 7).
-  koboid               Int?
-  koboid_serie         Int?
-  kobo_asset_uid       String?   @db.VarChar(64)
-  kobo_submission_time DateTime? @db.Timestamptz(6)
-
-  // Snapshot del cliente al momento de la orden. Supuesto abierto: ¿se congela
-  // o se resuelve por join? Se decide en la Fase 7 (docs/historial/esquema-propuesto.md §10).
-  rut       String  @db.VarChar(20)
-  nombre1   String  @db.VarChar(80)
-  apellido1 String  @db.VarChar(80)
-  apellido2 String? @db.VarChar(80)
-  email     String? @db.VarChar(254)
-  tel       String? @db.VarChar(30)
-
-  // Contrato / tipo de orden
-  contrato_nuevo    Boolean   @default(false)
-  fecha_contrato    DateTime? @db.Date
-  modificacion_plan Boolean   @default(false)
-  migracion         Boolean   @default(false)
-  traslado          Boolean   @default(false)
-
-  // Servicio / equipamiento
-  servicio_id            Int?
-  anexos_extras          Int  @default(0)
-  anexos_extras_exterior Int  @default(0)
-  sintonizadores         Int  @default(0)
-  extensores_wifi        Int  @default(0)
-
-  // Costos
-  metros_extras       Int     @default(0)
-  costo_metros_extras Int     @default(0)
-  pago_instalacion    Boolean @default(false)
-  costo_instalacion   Int     @default(0)
-  monto               Int     @default(0)
-
-  // Ubicación / instalación.
-  // `direccion` es texto libre: el PUT del frontend manda un string, no un id
-  // (`states/work_orders/orders_detail_state.py`). `direccion_id` queda como
-  // vínculo opcional a la dirección real, para reportería.
-  direccion    String?
-  direccion_id Int?
-  coordenadas  String? @db.VarChar(80)
-  medidor_luz  Boolean @default(false)
-  ducto        Boolean @default(false)
-  metros_ducto Int     @default(0)
-  poda         Boolean @default(false)
-  vecino       Boolean @default(false)
-  postacion    Boolean @default(false)
-  postes       Int     @default(0)
-
-  // Observaciones
-  observacion_vendedor String?
-  observacion          String?
-
-  // Estado
-  abierto    Boolean @default(true)
-  evaluacion Boolean @default(false)
-  estado_id  Int?
-  causa_id   Int?
-  bienvenida Boolean @default(false)
-
-  // Comisión
-  comision        Boolean   @default(false)
-  comision_pagada Boolean   @default(false)
-  fecha_pago      DateTime? @db.Date
-
-  // Gestión / agenda.
-  // `fecha_ingreso` no estaba en docs/historial/esquema-propuesto.md pero el dashboard filtra
-  // por ella (`states/index/index_order_state.py`).
-  // La API la escribe con el día de Chile; `now()` daría el de UTC.
-  fecha_ingreso    DateTime  @default(now()) @db.Date
-  fecha_programado DateTime? @db.Timestamptz(6)
-  fecha_instalado  DateTime? @db.Timestamptz(6)
-
-  // Asignaciones. `tecnico2` es TEXTO, no FK: así lo manda el PUT y así lo
-  // declara `OrderDetailDTO.tecnico2: Optional[str]`.
-  vendedor_id Int?
-  tecnico_id  Int?
-  tecnico2    String? @db.VarChar(160)
-  zona_id     Int?
-  sector_id   Int?
+model Pedido {
+  id                 Int          @id @default(autoincrement())
+  cliente_id         Int
+  /// `null` cuando se retira en bodega.
+  direccion_id       Int?
+  retiro             Boolean      @default(false)
+  vendedor_id        Int?
+  estado             EstadoPedido @default(borrador)
+  fecha              DateTime     @db.Date
+  fecha_comprometida DateTime?    @db.Date
+  /// Se fija al confirmar: fecha del pedido más la condición de pago del cliente.
+  vencimiento        DateTime?    @db.Date
+  entregado_en       DateTime?    @db.Timestamptz(6)
+  notas              String?
+  total              Int          @default(0)
+  pagado             Int          @default(0)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
-  cliente       Cliente?       @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
-  servicio      ServicioOrden? @relation(fields: [servicio_id], references: [id], onDelete: SetNull)
-  direccion_rel Direccion?     @relation(fields: [direccion_id], references: [id], onDelete: SetNull)
-  estado        EstadoOrden?   @relation(fields: [estado_id], references: [id], onDelete: SetNull)
-  causa         CausaOrden?    @relation(fields: [causa_id], references: [id], onDelete: SetNull)
-  vendedor      Vendedor?      @relation(fields: [vendedor_id], references: [id], onDelete: SetNull)
-  tecnico       Tecnico?       @relation(fields: [tecnico_id], references: [id], onDelete: SetNull)
-  zona          Zona?          @relation(fields: [zona_id], references: [id], onDelete: SetNull)
-  sector        Sector?        @relation(fields: [sector_id], references: [id], onDelete: SetNull)
+  cliente   Cliente    @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
+  direccion Direccion? @relation(fields: [direccion_id], references: [id], onDelete: Restrict)
+  vendedor  Usuario?   @relation(fields: [vendedor_id], references: [id], onDelete: SetNull)
 
-  notas NotaOrden[]
+  lineas         LineaPedido[]
+  despacho       Despacho?
+  pagos          Pago[]
+  transferencias Transferencia[]
+  movimientos    MovimientoStock[]
 
   @@index([cliente_id])
-  @@index([abierto])
-  @@index([estado_id])
-  @@index([tecnico_id])
   @@index([vendedor_id])
-  @@index([sector_id])
-  @@index([zona_id])
-  @@index([fecha_ingreso])
-  @@index([fecha_programado])
-  @@index([fecha_instalado])
-  @@map("ordenes_trabajo")
+  @@index([direccion_id])
+  @@index([estado])
+  @@index([fecha])
+  @@map("pedidos")
 }
 
-/// Notas de una orden (`dtos/work_orders/nota_dto.py`).
-model NotaOrden {
-  id               Int      @id @default(autoincrement())
-  orden_trabajo_id Int
-  nota             String
-  added_by_id      Int?
-  fecha_creacion   DateTime @default(now()) @db.Timestamptz(6)
+model LineaPedido {
+  id          Int @id @default(autoincrement())
+  pedido_id   Int
+  producto_id Int
+  cantidad    Int
+  /// Precio del momento del pedido.
+  precio      Int
+  /// Costo promedio al confirmar. De acá sale la ganancia.
+  costo       Int @default(0)
 
-  orden_trabajo OrdenTrabajo @relation(fields: [orden_trabajo_id], references: [id], onDelete: Cascade)
-  added_by      Usuario?     @relation("NotaAddedBy", fields: [added_by_id], references: [id], onDelete: SetNull)
+  pedido   Pedido   @relation(fields: [pedido_id], references: [id], onDelete: Cascade)
+  producto Producto @relation(fields: [producto_id], references: [id], onDelete: Restrict)
 
-  @@index([orden_trabajo_id])
-  @@map("notas_orden")
+  @@unique([pedido_id, producto_id])
+  @@index([producto_id])
+  @@map("lineas_pedido")
 }
 
-// ── Pagos ───────────────────────────────────────────────────────────────────
-// Fuente: `dtos/payments/payment_table_dto.py`. Solo lectura desde el frontend
-// (no hay alta): el origen de los datos se define antes de la Fase 8 (R3).
-//
-// OJO: los FILTROS de esta entidad llegan en camelCase (`entryDate_after`,
-// `fiscalYear`, `voucherType`, `documentType`, `entryUser`). Las COLUMNAS y los
-// campos de respuesta siguen siendo snake_case — el mapeo lo hace el
-// FilterEngine de la Fase 2, no la base.
+enum EstadoDespacho {
+  programado
+  en_ruta
+  entregado
+  no_entregado
+  anulado
+}
 
+/// Uno por pedido. Si no se pudo entregar, se vuelve a programar el mismo.
+model Despacho {
+  id            Int            @id @default(autoincrement())
+  pedido_id     Int            @unique
+  repartidor_id Int?
+  vehiculo      String?        @db.VarChar(80)
+  fecha         DateTime       @db.Date
+  /// Hora acordada, como texto: "15:00", "Antes de 13:00".
+  hora          String?        @db.VarChar(40)
+  estado        EstadoDespacho @default(programado)
+  salida_en     DateTime?      @db.Timestamptz(6)
+  entregado_en  DateTime?      @db.Timestamptz(6)
+  recibe        String?        @db.VarChar(120)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  pedido     Pedido   @relation(fields: [pedido_id], references: [id], onDelete: Cascade)
+  repartidor Usuario? @relation(fields: [repartidor_id], references: [id], onDelete: SetNull)
+
+  notas NotaDespacho[]
+
+  @@index([repartidor_id])
+  @@index([fecha])
+  @@index([estado])
+  @@map("despachos")
+}
+
+model NotaDespacho {
+  id          Int      @id @default(autoincrement())
+  despacho_id Int
+  nota        String
+  usuario_id  Int?
+  fecha       DateTime @default(now()) @db.Timestamptz(6)
+
+  despacho Despacho @relation(fields: [despacho_id], references: [id], onDelete: Cascade)
+  usuario  Usuario? @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
+
+  @@index([despacho_id])
+  @@map("notas_despacho")
+}
+
+// ── Cobranza ────────────────────────────────────────────────────────────────
+
+/// Pagos registrados a mano o importados. La clave natural de la importación es
+/// (document_type, folio_number): ver docs/tecnica/formato-ingesta.md.
 model Pago {
   id          Int     @id @default(autoincrement())
   cliente_id  Int?
-  /// `cliente_existe` del DTO es calculado: `cliente_id IS NOT NULL`.
-  /// Snapshot para conciliación cuando el pago llega sin cliente asociado.
+  pedido_id   Int?
   cliente_rut String? @db.VarChar(20)
 
   voucher_rut    String? @db.VarChar(20)
@@ -512,6 +548,9 @@ model Pago {
   entry_date DateTime? @db.Date
   entry_user String?   @db.VarChar(150)
 
+  medio      String? @db.VarChar(40)
+  referencia String? @db.VarChar(80)
+
   credit          Int       @default(0)
   document_type   String?   @db.VarChar(40)
   folio_number    String?   @db.VarChar(40)
@@ -520,29 +559,21 @@ model Pago {
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   cliente Cliente? @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
+  pedido  Pedido?  @relation(fields: [pedido_id], references: [id], onDelete: SetNull)
 
-  /// Clave natural de la ingesta (D10): un folio identifica al documento
-  /// dentro de su tipo. Es lo que hace idempotente a `POST /api/pagos/import/`
-  /// — reimportar el mismo archivo actualiza, no duplica.
-  ///
-  /// Las dos columnas son nullable y en Postgres los NULL no colisionan entre
-  /// sí, así que las filas viejas sin folio no se ven afectadas. Por eso el DTO
-  /// de importación exige los dos campos: sin clave no hay idempotencia.
   @@unique([document_type, folio_number])
   @@index([cliente_id])
+  @@index([pedido_id])
   @@index([date])
   @@index([entry_date])
   @@index([cliente_rut])
   @@map("pagos")
 }
 
-// ── Transferencias ──────────────────────────────────────────────────────────
-// Fuente: `dtos/transfers/transfers_table_dto.py`. El único write del frontend
-// es el PUT que asigna `cliente`.
-
 model Transferencia {
   id         Int  @id @default(autoincrement())
   cliente_id Int?
+  pedido_id  Int?
 
   fecha                DateTime @db.Date
   rut_transferencia    String?  @db.VarChar(20)
@@ -551,14 +582,9 @@ model Transferencia {
   cuenta_destino       String?  @db.VarChar(60)
   monto                Int      @default(0)
   estado               String?  @db.VarChar(40)
-  /// Clave natural de la ingesta (D10), la que trae el banco. Ver la nota
-  /// equivalente en `Pago`.
   codigo_transferencia String?  @unique @db.VarChar(80)
-  /// Lo produce `generar_voucher` (bulk-action). Integración externa sin
-  /// definir todavía — ROADMAP §3.9 / R2.
   voucher_generado     String?  @db.VarChar(80)
 
-  // Documento asociado
   documento_pagado      Boolean   @default(false)
   documento_venta       String?   @db.VarChar(80)
   documento_vencimiento DateTime? @db.Date
@@ -566,8 +592,10 @@ model Transferencia {
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   cliente Cliente? @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
+  pedido  Pedido?  @relation(fields: [pedido_id], references: [id], onDelete: SetNull)
 
   @@index([cliente_id])
+  @@index([pedido_id])
   @@index([estado])
   @@index([fecha])
   @@map("transferencias")

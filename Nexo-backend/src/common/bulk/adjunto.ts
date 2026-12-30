@@ -1,5 +1,7 @@
 import { BadRequestException, NotImplementedException } from '@nestjs/common';
 
+import { hoy } from '../fechas';
+
 /**
  * ============================================================================
  * Respuestas de archivo y errores del dispatcher — Fase 9
@@ -46,8 +48,8 @@ export function comoAdjunto(
  * anotado la Fase 2 (ver `common/fechas.ts`) y se cierra junto con él, cuando
  * se decida la zona de toda la aplicación — no campo por campo.
  */
-export function nombreConFecha(base: string, extension: string, hoy = new Date()): string {
-  return `${base}_${hoy.toISOString().slice(0, 10)}.${extension}`;
+export function nombreConFecha(base: string, extension: string, dia = hoy()): string {
+  return `${base}_${dia.toISOString().slice(0, 10)}.${extension}`;
 }
 
 /**

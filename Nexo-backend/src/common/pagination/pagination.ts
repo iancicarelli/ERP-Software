@@ -73,17 +73,24 @@ export class PaginatedPayload<T> {
   constructor(
     readonly count: number,
     readonly results: T[],
+    /** Sumas de todo lo filtrado, no solo de la página. */
+    readonly totales?: Record<string, number>,
   ) {}
 }
 
-export function paginated<T>(count: number, results: T[]): PaginatedPayload<T> {
-  return new PaginatedPayload(count, results);
+export function paginated<T>(
+  count: number,
+  results: T[],
+  totales?: Record<string, number>,
+): PaginatedPayload<T> {
+  return new PaginatedPayload(count, results, totales);
 }
 
 export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
   previous: string | null;
+  totales?: Record<string, number>;
   results: T[];
 }
 

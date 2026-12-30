@@ -10,7 +10,7 @@ import type { Rol } from '@prisma/client';
 
 import { AuthenticatedUser } from './auth.types';
 import { IS_PUBLIC_KEY } from './public.decorator';
-import { ROLES_KEY, ROLES_POR_ACCION_KEY, SIN_DEMO_KEY } from './roles.decorator';
+import { ROLES_KEY, ROLES_POR_ACCION_KEY } from './roles.decorator';
 
 /**
  * Guard global de roles. Corre después del `JwtAuthGuard`, que deja el usuario.
@@ -42,9 +42,6 @@ export class RolesGuard implements CanActivate {
       [];
 
     if (!roles.includes(user.rol)) throw new ForbiddenException();
-    if (user.sid === null && leer<boolean>(SIN_DEMO_KEY)) {
-      throw new ForbiddenException('No disponible en la demostración.');
-    }
 
     return true;
   }

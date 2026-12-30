@@ -1,54 +1,47 @@
-/**
- * ============================================================================
- * Seed de desarrollo — orquestador
- * ----------------------------------------------------------------------------
- *   npm run prisma:seed        (o `npx prisma db seed`)
- *   docker compose exec backend npm run prisma:seed
- *
- * Todo lo de acá es idempotente: correrlo N veces deja la base igual que
- * correrlo una.
- *
- * Con `--si-vacia` (así lo llama `docker-entrypoint.sh` en cada arranque) no
- * hace nada si ya hay usuarios. Importa: los catálogos se RECONCILIAN, así que
- * sembrar en cada reinicio borraría los técnicos o sectores agregados a mano.
- *
- * Los clientes, pagos y transferencias de ejemplo no se siembran con
- * NODE_ENV=production y AUTH_MODE=strict: esa es la instalación de una empresa.
- *
- *   · usuario admin y demo       (Fase 3 / AUTH_MODE=demo)
- *   · catálogos                  (Fase 4a) — datos reales de `config/utils/`
- *   · zonas y sectores           (Fase 4a) — Biobío y Araucanía, ver el archivo
- *   · pagos y transferencias     (Fase 8)  — D10: la fase es solo lectura, sin
- *                                            estas filas no hay nada que leer
- *
- * El volumen de prueba (~1000 clientes) llega en la Fase 11.
- * ============================================================================
- */
 import { PrismaClient } from '@prisma/client';
 
-import { sembrarCatalogos } from './seeds/catalogos';
-import { sembrarPagosTransferencias } from './seeds/pagos-transferencias';
-import { sembrarUsuarioAdmin, sembrarUsuarioDemo } from './seeds/usuario-admin';
-import { sembrarZonasSectores } from './seeds/zonas-sectores';
+import { CATEGORIAS, ZONAS } from '../src/demo/catalogo';
+import { reiniciarDemo, sembrarDemo } from '../src/demo/reinicio';
+import { sembrarUsuarioAdmin } from './seeds/usuario-admin';
 
+/**
+ * Datos iniciales.
+ *
+ *   --si-vacia        Solo si no hay usuarios. Es lo que corre al arrancar.
+ *   --reiniciar-demo  Vuelve la demo a su estado original. Se niega si la base no
+ *                     se creó como demo.
+ *
+ * Con AUTH_MODE=demo se crea la distribuidora de ejemplo. Con strict, solo lo
+ * mínimo para empezar: zonas, comunas, categorías y el primer administrador.
+ */
 const prisma = new PrismaClient();
 
 async function main(): Promise<void> {
+  if (process.argv.includes('--reiniciar-demo')) {
+    await reiniciarDemo(prisma);
+    console.log('· demo reiniciada');
+    return;
+  }
   if (process.argv.includes('--si-vacia') && (await prisma.usuario.count()) > 0) {
     console.log('· la base ya tiene usuarios: no se siembra');
     return;
   }
-
-  await sembrarCatalogos(prisma);
-  await sembrarZonasSectores(prisma);
-  // Después de los sectores: los necesita para armar la dirección principal de
-  // sus clientes de prueba.
-  if (process.env.NODE_ENV !== 'production' || process.env.AUTH_MODE === 'demo') {
-    await sembrarPagosTransferencias(prisma);
+  if (process.env.AUTH_MODE === 'demo') {
+    await sembrarDemo(prisma);
+    console.log('· base creada como demo, con un año de datos ficticios');
+    return;
   }
-  // Los usuarios van al final: son la marca que mira `--si-vacia`. Si algo de
-  // arriba falla, el próximo arranque vuelve a intentarlo completo.
-  await sembrarUsuarioDemo(prisma);
+
+  for (const [zona, comunas] of ZONAS) {
+    const { id } = await prisma.zona.upsert({ where: { zona }, create: { zona }, update: {} });
+    for (const sector of comunas) {
+      await prisma.sector.upsert({ where: { sector }, create: { sector, zona_id: id }, update: {} });
+    }
+  }
+  for (const nombre of CATEGORIAS) {
+    await prisma.categoria.upsert({ where: { nombre }, create: { nombre }, update: {} });
+  }
+  console.log('· zonas, comunas y categorías iniciales');
   await sembrarUsuarioAdmin(prisma);
 }
 

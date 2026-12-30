@@ -3,7 +3,6 @@ import { Reflector } from '@nestjs/core';
 
 import { AuthService } from './auth.service';
 import { AuthenticatedUser } from './auth.types';
-import { DemoSessionService } from './demo-session.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { Public } from './public.decorator';
 
@@ -30,57 +29,27 @@ class ControladorPublico {
 
 interface RequestDouble {
   headers: Record<string, string | string[] | undefined>;
-  ip?: string;
   user?: AuthenticatedUser;
 }
-
-/** Headers que el guard escribe en la respuesta (solo los usa el modo demo). */
-let headersDeRespuesta: Record<string, string | number>;
 
 function contextoDe(
   request: RequestDouble,
   controlador: new () => { handler(): void } = ControladorProtegido,
 ): ExecutionContext {
-  const response = {
-    setHeader: (nombre: string, valor: string | number) => {
-      headersDeRespuesta[nombre] = valor;
-    },
-  };
-
   return {
-    switchToHttp: () => ({ getRequest: () => request, getResponse: () => response }),
+    switchToHttp: () => ({ getRequest: () => request }),
     getHandler: () => controlador.prototype.handler,
     getClass: () => controlador,
   } as unknown as ExecutionContext;
 }
 
-const USUARIO_DEMO: AuthenticatedUser = { id: 2, username: 'demo', rol: 'admin', sid: null };
-
 describe('JwtAuthGuard', () => {
   let autenticar: jest.Mock;
-  let consumir: jest.Mock;
-  let demoHabilitado: boolean;
   let guard: JwtAuthGuard;
 
-  /** Doble del `DemoSessionService`: `habilitado` es un getter en el real. */
-  function demoDoble(): DemoSessionService {
-    return {
-      get habilitado() {
-        return demoHabilitado;
-      },
-      consumir,
-      usuario: () => Promise.resolve(USUARIO_DEMO),
-    } as unknown as DemoSessionService;
-  }
-
   beforeEach(() => {
-    headersDeRespuesta = {};
-    demoHabilitado = false;
     autenticar = jest.fn().mockResolvedValue(USUARIO);
-    consumir = jest
-      .fn()
-      .mockReturnValue({ requestsRestantes: 299, segundosRestantes: 900 });
-    guard = new JwtAuthGuard(new Reflector(), { autenticar } as unknown as AuthService, demoDoble());
+    guard = new JwtAuthGuard(new Reflector(), { autenticar } as unknown as AuthService);
   });
 
   describe('rutas públicas', () => {
@@ -152,65 +121,6 @@ describe('JwtAuthGuard', () => {
       await expect(guard.canActivate(contexto)).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
-    });
-  });
-
-  describe('AUTH_MODE=demo', () => {
-    beforeEach(() => {
-      demoHabilitado = true;
-    });
-
-    it('sin token deja pasar como usuario de demo', async () => {
-      const request: RequestDouble = { headers: {} };
-
-      await expect(guard.canActivate(contextoDe(request))).resolves.toBe(true);
-      expect(request.user).toEqual(USUARIO_DEMO);
-      expect(autenticar).not.toHaveBeenCalled();
-    });
-
-    it('publica el presupuesto restante en los headers de respuesta', async () => {
-      await guard.canActivate(contextoDe({ headers: {} }));
-
-      expect(headersDeRespuesta).toEqual({
-        'X-Demo-Requests-Restantes': 299,
-        'X-Demo-Segundos-Restantes': 900,
-      });
-    });
-
-    it('identifica al visitante por `X-Demo-Session`, no por IP', async () => {
-      await guard.canActivate(
-        contextoDe({ headers: { 'x-demo-session': 'abc-123' }, ip: '10.0.0.9' }),
-      );
-
-      expect(consumir).toHaveBeenCalledWith('s:abc-123');
-    });
-
-    it('cae a la IP cuando no llega el header', async () => {
-      await guard.canActivate(contextoDe({ headers: {}, ip: '10.0.0.9' }));
-
-      expect(consumir).toHaveBeenCalledWith('ip:10.0.0.9');
-    });
-
-    it('propaga el 401 cuando el presupuesto se agotó', async () => {
-      consumir.mockImplementation(() => {
-        throw new UnauthorizedException({ detail: 'La sesión de demostración terminó.' });
-      });
-
-      await expect(guard.canActivate(contextoDe({ headers: {} }))).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
-    });
-
-    // El borde importante: si un Bearer roto cayera en la sesión anónima, el
-    // request "funcionaría", el auto-refresh del frontend nunca se dispararía y
-    // el usuario logueado pasaría a ver la app como visitante sin enterarse.
-    it('un token inválido sigue siendo 401 — no cae en la sesión anónima', async () => {
-      autenticar.mockRejectedValue(new UnauthorizedException('El token es inválido o expiró.'));
-
-      await expect(
-        guard.canActivate(contextoDe({ headers: { authorization: 'Bearer roto' } })),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
-      expect(consumir).not.toHaveBeenCalled();
     });
   });
 });

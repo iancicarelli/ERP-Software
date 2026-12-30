@@ -1,0 +1,70 @@
+name: Verificar
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Tipos y tests del backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Nexo-backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: nexo
+          POSTGRES_PASSWORD: prueba
+          POSTGRES_DB: nexo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nexo"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Nexo-backend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx jest
+      - name: Tests contra PostgreSQL
+        run: npm run test:db
+        env:
+          TEST_DATABASE_URL: postgresql://nexo:prueba@127.0.0.1:5432/nexo
+
+  imagenes:
+    name: Imágenes y arranque con la base vacía
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        modo: [demo, strict]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar .env
+        run: |
+          sed -e "s/^AUTH_MODE=.*/AUTH_MODE=${{ matrix.modo }}/" \
+              -e "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" \
+              -e "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$(openssl rand -hex 12)/" \
+              .env.example > .env
+      - name: Construir y levantar
+        run: docker compose -f docker-compose.yml up -d --build --wait --wait-timeout 300
+      - name: Entrar por la API
+        run: sh .github/comprobar-arranque.sh ${{ matrix.modo }}
+      - name: Registros si algo falló
+        if: failure()
+        run: docker compose -f docker-compose.yml logs --tail 100

@@ -1,0 +1,110 @@
+# ============================================================================
+# Nexo publicado detrás de un proxy con HTTPS.
+#
+#   cd deploy && cp .env.example .env   # y completar las claves
+#   docker compose up -d --build
+#
+# Ningún puerto queda abierto en el servidor. El proxy llega al frontend por la
+# red `proxy-nexo`; la base y la API solo existen en la red interna.
+# ============================================================================
+name: nexo
+
+x-registros: &registros
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nexo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-nexo}
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexo} -d ${POSTGRES_DB:-nexo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks: [interna]
+    mem_limit: 384m
+    logging: *registros
+
+  backend:
+    build:
+      context: ../Nexo-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-nexo}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en deploy/.env}
+      AUTH_MODE: ${AUTH_MODE:-demo}
+      DASHBOARD_TIMEZONE: ${DASHBOARD_TIMEZONE:-America/Santiago}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # Incluye migrar y sembrar la primera vez.
+      start_period: 90s
+    networks: [interna]
+    mem_limit: 512m
+    logging: *registros
+
+  frontend:
+    build:
+      context: ../Nexo-frontend
+      args:
+        FRONTEND_PORT: 3000
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: http://backend:3001/api
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request as u, sys; sys.exit(0 if u.urlopen('http://127.0.0.1:3000', timeout=5).status == 200 else 1)
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      interna:
+      proxy:
+        aliases: [nexo-web]
+    mem_limit: 768m
+    logging: *registros
+
+volumes:
+  datos:
+
+networks:
+  interna:
+    # Sin salida a internet: ni la base ni la API la necesitan.
+    internal: true
+  proxy:
+    # La crea el proyecto del proxy.
+    name: proxy-nexo
+    external: true

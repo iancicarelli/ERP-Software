@@ -1,0 +1,13 @@
+# Como `nexo.caddy`, en `localhost` y con un certificado propio.
+{
+	local_certs
+	auto_https disable_redirects
+}
+
+localhost {
+	encode zstd gzip
+	request_body {
+		max_size 8MB
+	}
+	reverse_proxy nexo-web:3000
+}
