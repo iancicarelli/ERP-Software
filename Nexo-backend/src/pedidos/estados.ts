@@ -5,6 +5,9 @@ import type { EstadoPedido } from '@prisma/client';
  * Borrador → Confirmado → Preparado → Despachado → Entregado, o Anulado.
  *
  * El salto de Preparado a Entregado es el retiro en bodega: no hay despacho.
+ *
+ * De Despachado a Anulado solo se llega con `devolver()`, que además repone el
+ * stock. Por eso no está en la tabla: es lo que impide usar `anular()`.
  */
 const SIGUIENTES: Record<EstadoPedido, readonly EstadoPedido[]> = {
   borrador: ['confirmado', 'anulado'],

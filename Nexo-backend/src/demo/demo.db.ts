@@ -1,3 +1,5 @@
+import type { PrismaClient } from '@prisma/client';
+
 import { crearEntorno, Entorno } from '../pruebas/entorno';
 import { sembrarDemo, reiniciarDemo } from './reinicio';
 
@@ -121,4 +123,39 @@ describe('una base con datos de una empresa', () => {
       }),
     ).rejects.toThrow(/AUTH_MODE=strict/);
   });
+});
+
+describe('una siembra que se corta', () => {
+  const pedidosTrasArrancar = async (sembrar: (prisma: PrismaClient) => Promise<void>) => {
+    const e = await crearEntorno({ AUTH_MODE: 'demo' }, sembrar);
+    try {
+      expect((await e.anonimo('POST', '/demo/entrar/', { perfil: 'demo.admin' })).status).toBe(200);
+      expect(await e.prisma.instalacion.findMany()).toMatchObject([{ id: 1, demo: true }]);
+      return await e.prisma.pedido.count();
+    } finally {
+      await e.cerrar();
+    }
+  };
+
+  it('no deja la base marcada, y al repetirla termina', async () => {
+    const pedidos = await pedidosTrasArrancar(async (prisma) => {
+      await prisma.$executeRaw`ALTER TABLE actividades ADD CONSTRAINT corte CHECK (id < 0)`;
+      await expect(sembrarDemo(prisma)).rejects.toThrow(/corte/);
+      expect(await prisma.instalacion.count()).toBe(0);
+      expect(await prisma.usuario.count()).toBe(0);
+      await prisma.$executeRaw`ALTER TABLE actividades DROP CONSTRAINT corte`;
+      await sembrarDemo(prisma);
+    });
+    expect(pedidos).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('una base que ya quedó marcada y vacía se recupera sola', async () => {
+    const pedidos = await pedidosTrasArrancar(async (prisma) => {
+      await prisma.instalacion.create({ data: { id: 1, demo: true } });
+      await sembrarDemo(prisma);
+      // Con datos sigue prohibido, aunque tenga la marca.
+      await expect(sembrarDemo(prisma)).rejects.toThrow(/no está vacía/);
+    });
+    expect(pedidos).toBeGreaterThan(0);
+  }, 60_000);
 });

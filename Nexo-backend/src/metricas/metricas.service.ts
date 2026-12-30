@@ -103,7 +103,8 @@ export class MetricasService {
                count(*) FILTER (WHERE stock <= reservado)::int AS agotados
         FROM productos WHERE activo`,
       this.prisma.$queryRaw<{ tipo: string; cantidad: number; veces: number }[]>`
-        SELECT tipo::text, sum(cantidad)::float8 AS cantidad, count(*)::int AS veces
+        SELECT CASE WHEN tipo = 'entrada' AND pedido_id IS NOT NULL THEN 'devolucion' ELSE tipo::text END AS tipo,
+               sum(cantidad)::float8 AS cantidad, count(*)::int AS veces
         FROM movimientos_stock
         WHERE fecha >= ${actual.desde} AND fecha < ${actual.hasta} GROUP BY 1 ORDER BY 1`,
       this.prisma.$queryRaw<Fila[]>`

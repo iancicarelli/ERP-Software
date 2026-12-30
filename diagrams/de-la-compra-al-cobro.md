@@ -1,7 +1,7 @@
 # De la compra al cobro
 
-Nexo sigue cada producto por cinco pasos. El stock solo cambia por tres hechos: una recepción, una
-entrega o un ajuste con motivo. Cada cambio queda registrado con su autor.
+Nexo sigue cada producto por cinco pasos. El stock solo cambia por cuatro hechos: una recepción, una
+salida, la devolución de lo que no se pudo entregar o un ajuste con motivo. Cada cambio queda registrado con su autor.
 
 ```mermaid
 flowchart LR
@@ -14,7 +14,7 @@ flowchart LR
 
 ## Estados de una compra
 
-Bodega arma el borrador y el administrador lo envía. Se puede recibir en varias entregas. Una compra
+Bodega arma el borrador y el administrador lo envía, con el costo de todos los productos. Se puede recibir en varias entregas. Una compra
 con productos recibidos o con pagos no se anula.
 
 ```mermaid
@@ -35,7 +35,7 @@ stateDiagram-v2
 ## Estados de un pedido y su despacho
 
 No se puede confirmar un pedido sin stock disponible. Si la entrega falla, el pedido sigue
-"Despachado" y el despacho se vuelve a programar. Un pedido que se retira en bodega no tiene despacho.
+"Despachado" hasta que bodega lo programa otra vez o lo recibe de vuelta. Devuelto, queda "Anulado". Un pedido que se retira en bodega no tiene despacho.
 
 ```mermaid
 sequenceDiagram
@@ -56,7 +56,12 @@ sequenceDiagram
         R->>N: Anota quién recibe (Entregado)
     else No se pudo
         R->>N: Cuenta por qué
-        B->>N: Lo programa otra vez
+        alt Se intenta de nuevo
+            B->>N: Lo programa otra vez
+        else El cliente no lo quiere
+            B->>N: Lo devuelve a bodega (Anulado)
+            N->>N: Repone el stock y quita la deuda
+        end
     end
     F->>N: Asocia el pago al pedido
     N->>N: Actualiza el saldo y la deuda

@@ -1,12 +1,12 @@
 # Importación de pagos y transferencias
 
-Finanzas sube un archivo CSV o JSON. Cada fila trae una clave propia, así que importar dos veces el mismo
+Finanzas sube un archivo CSV. Cada fila trae una clave propia, así que importar dos veces el mismo
 archivo actualiza en lugar de duplicar. Si una fila tiene un error no se guarda ninguna, y el cliente que
 una fila ya tenía nunca se cambia.
 
 ```mermaid
 flowchart TD
-    inicio([Archivo CSV o JSON]) --> valida{¿Todas las filas<br/>son válidas?}
+    inicio([Archivo CSV]) --> valida{¿Todas las filas<br/>son válidas?}
     valida -- no --> error[Muestra la fila y el campo.<br/>No se guarda nada]
     valida -- sí --> clave{¿La clave ya<br/>está en la base?}
 

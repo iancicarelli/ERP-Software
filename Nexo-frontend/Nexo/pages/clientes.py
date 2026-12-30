@@ -138,6 +138,7 @@ class FichaCliente(Ficha, Sesion):
     titulo: str = ""
     bajada: str = ""
     aviso_rut: bool = False
+    puede_pedir: bool = False
     situacion: Celda = Celda()
     resumen: list[Dato] = []
     datos: list[Dato] = []
@@ -154,6 +155,7 @@ class FichaCliente(Ficha, Sesion):
         self.bajada = " · ".join(filter(None, (d["rut"], TIPO_CLIENTE[d["tipo"]], d["giro"])))
         self.aviso_rut = not d["rut_correcto"]
         self.situacion = situacion(d)
+        self.puede_pedir = self.vende and d["activo"]
         self.notas = d["notas"] or ""
         self.resumen = [
             Dato("Deuda", pesos(d["deuda"])),
@@ -237,10 +239,11 @@ def ficha() -> rx.Component:
                 pieza_chip(F.situacion.p, F.situacion.tono),
                 rx.cond(
                     F.vende,
-                    rx.fragment(
-                        boton("Editar", claro=True, on_click=FormCliente.editar(F.id_cliente)),
-                        boton_enlace("Nuevo pedido", rx.Var.create("/pedidos/nuevo?cliente=") + F.id_cliente.to_string()),
-                    ),
+                    boton("Editar", claro=True, on_click=FormCliente.editar(F.id_cliente)),
+                ),
+                rx.cond(
+                    F.puede_pedir,
+                    boton_enlace("Nuevo pedido", rx.Var.create("/pedidos/nuevo?cliente=") + F.id_cliente.to_string()),
                 ),
                 rx.cond(
                     F.es_admin,

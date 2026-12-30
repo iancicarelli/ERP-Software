@@ -28,7 +28,7 @@ from ..states.sesion import Sesion
 from ..utils.formato import cuando, fecha, miles, pesos, plural
 from ..utils.vista import Celda, Dato, Fila, Item, Opcion, cantidad, dia, estado, monto, num, texto
 from .clientes import condicion
-from .despachos import FormDespacho
+from .despachos import FormDespacho, boton_devolver
 from .finanzas import FormPago
 
 FILTROS_COMUNES = (
@@ -147,6 +147,8 @@ class FichaPedido(Ficha, Sesion):
     puede_preparar: bool = False
     puede_programar: bool = False
     puede_entregar: bool = False
+    entrega_fallida: bool = False
+    despacho: int = 0
     puede_anular: bool = False
     puede_cobrar: bool = False
     puede_eliminar: bool = False
@@ -171,6 +173,9 @@ class FichaPedido(Ficha, Sesion):
             self.en_bodega and not d["retiro"] and not x and e in ("confirmado", "preparado")
         )
         self.puede_entregar = self.en_bodega and d["retiro"] and e == "preparado"
+        fallo = e == "despachado" and x["estado"] == "no_entregado" if x else False
+        self.despacho = x["id"] if x else 0
+        self.entrega_fallida = self.en_bodega and fallo
         self.puede_anular = self.vende and e in ("borrador", "confirmado", "preparado")
         self.puede_cobrar = self.en_finanzas and d["saldo"] > 0
         self.siguiente = {
@@ -181,9 +186,14 @@ class FichaPedido(Ficha, Sesion):
             else "Listo para salir."
             if activo
             else "Preparado. Falta programar el despacho.",
-            "despachado": "Salió de bodega y el stock ya se descontó.",
+            "despachado": "No se pudo entregar. "
+            + ("Reprográmalo o devuélvelo a bodega." if self.en_bodega else "Bodega tiene que reprogramarlo o recibirlo de vuelta.")
+            if fallo
+            else "Salió de bodega y el stock ya se descontó.",
             "entregado": f"Entregado el {d['entregado_en']}.",
-            "anulado": "Se anuló y el stock quedó libre.",
+            "anulado": "No se pudo entregar: los productos volvieron a bodega y el pedido quedó anulado."
+            if d["devuelto"]
+            else "Se anuló y el stock quedó libre.",
         }[e]
 
         tel = d["cliente_tel"]
@@ -389,6 +399,13 @@ def ficha() -> rx.Component:
                 ),
                 rx.cond(F.puede_cobrar, boton("Registrar pago", claro=True, on_click=FormPago.para_pedido(F.id_pedido))),
                 rx.cond(F.puede_programar, boton("Programar despacho", claro=True, on_click=FormDespacho.para_pedido(F.id_pedido))),
+                rx.cond(
+                    F.entrega_fallida,
+                    rx.fragment(
+                        boton_devolver(F.id_pedido),
+                        boton("Reprogramar", on_click=FormDespacho.editar(F.despacho)),
+                    ),
+                ),
                 accion(F.puede_confirmar, "Confirmar", "confirmar"),
                 accion(F.puede_preparar, "Marcar preparado", "preparar"),
                 accion(F.puede_entregar, "Entregar al cliente", "entregar"),

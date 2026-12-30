@@ -10,7 +10,7 @@ export class LineaCompraDto {
   @Entero(1, { mensaje: 'La cantidad debe ser 1 o más.' })
   cantidad: number;
 
-  /** Bodega no lo ve ni lo manda: se toma el costo actual del producto. */
+  /** Bodega no lo ve ni lo manda: se toma el del producto. De quien sí lo ve, no se acepta un 0. */
   @Entero(0, { opcional: true, mensaje: 'El costo no puede ser negativo.' })
   costo?: number;
 }

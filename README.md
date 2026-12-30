@@ -92,7 +92,7 @@ período anterior.
 - **"Hoy" significa hoy en Chile.** Ventas, vencimientos y entregas usan el día local aunque el servidor
   esté en UTC.
 
-El backend tiene 329 tests automáticos: 277 aislados y 52 contra una base PostgreSQL real. Los
+El backend tiene 349 tests automáticos: 277 aislados y 72 contra una base PostgreSQL real. Los
 [diagramas](diagrams/README.md) muestran la arquitectura, los datos, los roles y el ciclo completo.
 
 ## Estado actual y limitaciones
@@ -103,7 +103,8 @@ El ciclo completo funciona de punta a punta. Conviene saber:
   con Caddy.
 - **No emite documentos tributarios.** Los comprobantes son simulados y llevan el prefijo `SIM-`. La guía de
   despacho en PDF es un documento interno.
-- **Una sola bodega y cantidades enteras.** No maneja números de serie, garantías ni devoluciones.
+- **Una sola bodega y cantidades enteras.** No maneja números de serie, garantías ni
+  devoluciones de algo ya entregado. Lo que no se pudo entregar sí vuelve a bodega.
 - **Un pago se asocia a un solo pedido.**
 - **La interfaz no tiene tests automáticos.**
 - **Los límites de uso se guardan en memoria**, así que supone un solo servidor de API.

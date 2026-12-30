@@ -7,6 +7,7 @@ import reflex as rx
 from ..components.formulario import campo, dialogo
 from ..components.lineas import editor_de_lineas, pie_de_editor
 from ..components.listado import listado
+from ..components.navegacion import enlace
 from ..components.pagina import pagina
 from ..components.piezas import (
     boton,
@@ -23,7 +24,7 @@ from ..components.piezas import (
 from ..config.estados import COMPRA, PAGO, UNIDAD, opciones
 from ..states.ficha import Ficha
 from ..states.formulario import Campo, Formulario, leer_entero
-from ..states.lineas import ConLineas
+from ..states.lineas import ConLineas, Linea
 from ..states.listado import Accion, Columna, Filtro, Listado
 from ..states.sesion import Sesion
 from ..utils.formato import cuando, fecha, pesos, plural
@@ -164,6 +165,7 @@ class FichaCompra(Ficha, Sesion):
     pagos: list[Item] = []
     notas: str = ""
     siguiente: str = ""
+    sin_costo: str = ""
 
     puede_editar: bool = False
     puede_enviar: bool = False
@@ -182,7 +184,9 @@ class FichaCompra(Ficha, Sesion):
         self.situacion = celda_de_estado(d)
         self.notas = d["notas"] or ""
         self.puede_editar = self.en_bodega and e == "borrador"
-        self.puede_enviar = self.puede_eliminar = self.es_admin and e == "borrador"
+        self.puede_eliminar = self.es_admin and e == "borrador"
+        self.sin_costo = ", ".join(d["sin_costo"]) if e == "borrador" else ""
+        self.puede_enviar = self.puede_eliminar and not self.sin_costo
         self.puede_recibir = self.en_bodega and e in ("enviada", "parcial")
         self.puede_anular = self.es_admin and e in ("borrador", "enviada") and not d.get("pagado")
         self.puede_pagar = self.en_finanzas and e not in ("borrador", "anulada") and d.get("saldo", 0) > 0
@@ -256,6 +260,9 @@ class EditorCompra(ConLineas, Formulario, Sesion):
 
     def _valor_de(self, producto: dict) -> int:
         return producto.get("costo", 0)
+
+    def _aviso_de(self, linea: Linea, cantidad: int) -> str:
+        return "" if leer_entero(linea.valor) or not self.en_finanzas else "Falta el costo: con $0 no se puede guardar."
 
     @rx.event
     async def abrir(self):
@@ -466,7 +473,23 @@ def ficha() -> rx.Component:
                 rx.cond(F.puede_recibir, boton("Recibir", on_click=Recepcion.abrir(F.id_compra))),
                 volver=("Compras", "/compras"),
             ),
-            rx.el.p(F.siguiente, class_name="nota"),
+            rx.el.p(
+                F.siguiente,
+                rx.cond(
+                    F.sin_costo != "",
+                    rx.fragment(
+                        " Falta el costo de ",
+                        rx.el.b(F.sin_costo),
+                        ". ",
+                        rx.cond(
+                            F.es_admin,
+                            enlace("Completar costos", ruta=rx.Var.create("/compras/") + numero + "/editar", class_name="enlace"),
+                            "Administración tiene que completarlo antes de enviarla.",
+                        ),
+                    ),
+                ),
+                class_name="nota",
+            ),
             rx.el.div(
                 caja("Compra", datos(F.datos), rx.cond(F.notas != "", rx.el.p(F.notas, class_name="notas"))),
                 rx.cond(

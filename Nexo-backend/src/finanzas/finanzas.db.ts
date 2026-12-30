@@ -1,4 +1,6 @@
+import { hoy, sumarDias } from '../common/fechas';
 import { crearEntorno, datosBase, Entorno } from '../pruebas/entorno';
+import { recalcularPedido } from './saldos';
 
 describe('clientes, cobranza e importación', () => {
   let e: Entorno;
@@ -166,5 +168,86 @@ describe('clientes, cobranza e importación', () => {
     expect((await e.anonimo('GET', '/demo/perfiles/')).status).toBe(404);
     expect((await e.anonimo('POST', '/demo/entrar/', { perfil: 'demo.admin' })).status).toBe(404);
     expect((await e.anonimo('GET', '/pedidos/')).status).toBe(401);
+  });
+
+  it('un pago a mano no puede tener fecha futura; uno importado sí', async () => {
+    const id = await pedido(1);
+    const registrar = (fecha: string) => e.como.finanzas('POST', '/pagos/', { pedido: id, monto: 10, medio: 'Efectivo', fecha });
+    const manana = sumarDias(hoy(), 1).toISOString().slice(0, 10);
+    for (const fecha of ['2099-01-01', manana, `${manana}T00:30:00Z`]) {
+      const r = await registrar(fecha);
+      expect(r.status).toBe(400);
+      expect(r.body.fecha).toHaveLength(1);
+    }
+    expect((await registrar('2026-02-31')).body.fecha).toHaveLength(1);
+    expect((await registrar(hoy().toISOString().slice(0, 10))).status).toBe(201);
+    const importado = await e.como.finanzas('POST', '/pagos/import/', {
+      items: [{ document_type: 'BOL', folio_number: 'FUTURO', date: '2099-01-01', credit: 1 }],
+    });
+    expect(importado.status).toBe(200);
+  });
+
+  it.each(['anular', 'devolver'])('al %s, una transferencia rechazada se suelta y si vale queda por asociar', async (como) => {
+    const id = await pedido(3);
+    const fila = { codigo_transferencia: `F4-${como}`, fecha: '2026-12-29', monto: 3000 };
+    const importar = (estado: string) => e.como.finanzas('POST', '/transferencias/import/', { items: [{ ...fila, estado }] });
+    const leer = () => e.prisma.transferencia.findFirstOrThrow({ where: { codigo_transferencia: fila.codigo_transferencia } });
+    await importar('Aprobada');
+    const { id: t } = await leer();
+    expect((await e.como.finanzas('PATCH', `/transferencias/${t}/`, { pedido: id })).status).toBe(200);
+    // Un pago importado en 0 tampoco suma: también se suelta.
+    const cero = await e.prisma.pago.create({ data: { pedido_id: id, cliente_id: d.cliente.id, date: hoy(), credit: 0 } });
+
+    if (como === 'devolver') {
+      await e.como.bodega('POST', `/pedidos/${id}/accion/`, { action: 'preparar' });
+      const { body } = await e.como.bodega('POST', '/despachos/', { pedido: id, repartidor: e.ids.repartidor, fecha: '2026-12-30' });
+      for (const accion of ['salir', 'fallar']) {
+        await e.como.repartidor('POST', `/despachos/${body.id}/accion/`, { accion, nota: 'x' });
+      }
+    }
+    await importar('Rechazada');
+    const r = await e.como.admin('POST', `/pedidos/${id}/accion/`, { action: como });
+    expect(r.body.estado).toBe('anulado');
+    expect(await leer()).toMatchObject({ pedido_id: null, cliente_id: d.cliente.id });
+    expect(await e.prisma.pago.findUniqueOrThrow({ where: { id: cero.id } })).toMatchObject({ pedido_id: null, cliente_id: d.cliente.id });
+
+    await importar('Aprobada');
+    expect(await ver(id)).toMatchObject({ estado: 'anulado', pagado: 0 });
+    expect((await e.como.finanzas('GET', `/transferencias/${t}/`)).body).toMatchObject({ estado: 'sin_pedido', cliente: d.cliente.id });
+  });
+
+  it('S1: un pedido sobrepagado no baja la deuda de otro en el pie de Clientes', async () => {
+    const cliente = await e.prisma.cliente.create({
+      data: { rut: '8-4', nombre: 'Sobrepago SpA', direcciones: { create: { direccion: 'A 1' } } }, include: { direcciones: true },
+    });
+    const [pagado] = [await pedido(1, cliente.id, cliente.direcciones[0].id), await pedido(5, cliente.id, cliente.direcciones[0].id)];
+    const fila = { document_type: 'BOL', folio_number: 'S1', date: '2026-12-01', credit: 1000 };
+    const importar = (credit: number) => e.como.finanzas('POST', '/pagos/import/', { items: [{ ...fila, credit }] });
+    await importar(1000);
+    const pago = await e.prisma.pago.findFirstOrThrow({ where: { folio_number: 'S1' } });
+    expect((await e.como.finanzas('PATCH', `/pagos/${pago.id}/`, { pedido: pagado })).status).toBe(200);
+    await importar(4000);
+    expect(await ver(pagado)).toMatchObject({ total: 1000, pagado: 4000 });
+    const { body } = await e.como.finanzas('GET', '/clientes/?search=Sobrepago');
+    expect(body.results[0].deuda).toBe(5000);
+    expect(body.totales.por_cobrar).toBe(5000);
+  });
+
+  it('S2: eliminar un pago que a la vez se asocia a otro pedido deja bien los dos saldos', async () => {
+    const [a, b] = [await pedido(2), await pedido(2)];
+    const { body: pago } = await pagar(a, 1500);
+    let borrado!: ReturnType<typeof e.anonimo>;
+    // La asociación, detenida justo antes de terminar mientras llega el borrado.
+    await e.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM pagos WHERE id = ${pago.id} FOR UPDATE`;
+      borrado = e.como.admin('DELETE', `/pagos/${pago.id}/`);
+      await new Promise((listo) => setTimeout(listo, 700));
+      await tx.pago.update({ where: { id: pago.id }, data: { pedido_id: b } });
+      await recalcularPedido(tx, a);
+      await recalcularPedido(tx, b);
+    });
+    expect((await borrado).status).toBe(204);
+    expect(await ver(a)).toMatchObject({ pagado: 0 });
+    expect(await ver(b)).toMatchObject({ pagado: 0 });
   });
 });

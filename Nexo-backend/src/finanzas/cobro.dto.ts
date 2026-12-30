@@ -13,7 +13,7 @@ export class PagoCreateDto {
   @UnoDe(MEDIOS)
   medio: string;
 
-  @Fecha()
+  @Fecha({ hastaHoy: true })
   fecha: string;
 
   @Texto(80, { opcional: true })
@@ -39,7 +39,7 @@ export class PagoProveedorDto {
   @UnoDe(MEDIOS)
   medio: string;
 
-  @Fecha()
+  @Fecha({ hastaHoy: true })
   fecha: string;
 
   @Texto(80, { opcional: true })

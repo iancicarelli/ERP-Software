@@ -100,6 +100,7 @@ const ESPERADO: Record<string, string> = {
   'POST pedidos/:id/accion anular': VENTAS,
   'POST pedidos/:id/accion preparar': BODEGA,
   'POST pedidos/:id/accion entregar': BODEGA,
+  'POST pedidos/:id/accion devolver': BODEGA,
 
   'GET despachos': REPARTO,
   'GET despachos/all-ids': REPARTO,

@@ -91,9 +91,9 @@ export class PedidosController {
     return this.pedidos.actualizar(id, dto, usuario);
   }
 
-  /** Vender es de ventas y preparar es de bodega. */
+  /** Vender es de ventas; preparar y recibir de vuelta, de bodega. */
   @Roles('admin')
-  @RolesPorAccion({ confirmar: VENTAS, anular: VENTAS, preparar: BODEGA, entregar: BODEGA })
+  @RolesPorAccion({ confirmar: VENTAS, anular: VENTAS, preparar: BODEGA, entregar: BODEGA, devolver: BODEGA })
   @Post(':id/accion')
   @HttpCode(200)
   accion(

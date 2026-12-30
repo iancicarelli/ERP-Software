@@ -43,7 +43,7 @@ export class PedidoWriteDto {
   lineas: LineaPedidoDto[];
 }
 
-export const ACCIONES_PEDIDO = ['confirmar', 'preparar', 'entregar', 'anular'] as const;
+export const ACCIONES_PEDIDO = ['confirmar', 'preparar', 'entregar', 'anular', 'devolver'] as const;
 
 export class AccionPedidoDto {
   /** El guard elige los roles por este campo: ver `@RolesPorAccion`. */

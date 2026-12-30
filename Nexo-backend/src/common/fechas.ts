@@ -40,6 +40,13 @@ export function IsFechaReal(message: string): PropertyDecorator {
   );
 }
 
+/** El día escrito no pasa de `hoy()`. De una fecha mal escrita ya avisa `IsFechaReal`. */
+export function IsFechaNoFutura(message: string): PropertyDecorator {
+  const validate = (valor: unknown) =>
+    !esFechaReal(valor) || valor.slice(0, 10) <= hoy().toISOString().slice(0, 10);
+  return ValidateBy({ name: 'isFechaNoFutura', validator: { validate } }, { message });
+}
+
 /**
  * Fecha del payload → `Date`. Sin zona explícita se lee como **UTC**, que es
  * como la devuelve `fechaHora()`. `new Date("2026-08-11T14:30")` usaría la zona

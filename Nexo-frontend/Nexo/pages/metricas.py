@@ -19,6 +19,8 @@ PERIODOS = (
     ("anio", "Este año"),
     ("otro", "Elegir fechas"),
 )
+# Lo que vuelve de una entrega fallida entra a bodega, pero no es una compra.
+MOVIMIENTOS = {**{k: v[0] for k, v in MOVIMIENTO.items()}, "entrada": "Compras recibidas", "devolucion": "Devoluciones"}
 # Fondo y texto de cada área del mapa, de la mayor a la menor.
 COLORES = (
     ("#1d4236", "#ffffff"),
@@ -240,7 +242,7 @@ class Metricas(Sesion):
         mayor = max((abs(m["cantidad"]) for m in d["movimientos"]), default=0) or 1
         self.listas["movimientos"] = [
             Puesto(
-                MOVIMIENTO[m["tipo"]][0],
+                MOVIMIENTOS[m["tipo"]],
                 miles(m["veces"]),
                 miles(m["cantidad"]),
                 round(100 * abs(m["cantidad"]) / mayor, 1),

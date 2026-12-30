@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { EstadoPedido, Prisma } from '@prisma/client';
 
 import { registrarActividad } from '../actividad/actividad';
-import { AuthenticatedUser, veCostos } from '../auth';
+import { AuthenticatedUser, veCostos, VENTAS } from '../auth';
 import {
   aFecha,
   columna,
@@ -18,12 +18,12 @@ import {
 } from '../common';
 import { estadoDePago, unicas } from '../compras/compras.service';
 import { numeroDeGuia } from '../despachos/guia';
-import { PEDIDOS_VIGENTES, totalValido, TRANSFERENCIA_VALIDA } from '../finanzas/saldos';
+import { bloquearCobros, PEDIDOS_VIGENTES, soltarCobros, totalValido, TRANSFERENCIA_VALIDA } from '../finanzas/saldos';
 import { bloquearProductos, reservar } from '../inventario/stock';
 import { PrismaService } from '../prisma/prisma.service';
 import { CON_RESERVA, exigirPaso } from './estados';
 import { PedidoWriteDto } from './pedido.dto';
-import { descontarPedido } from './salida';
+import { descontarPedido, reponerPedido } from './salida';
 
 const NOMBRE = { select: { username: true, nombre: true } };
 
@@ -79,6 +79,7 @@ export class PedidosService {
   async crear(dto: PedidoWriteDto, usuario: AuthenticatedUser) {
     const id = await this.enTransaccion(async (tx) => {
       const datos = await this.datos(tx, dto);
+      if (dto.vendedor) await exigirVendedor(tx, dto.vendedor);
       const pedido = await tx.pedido.create({
         data: {
           ...datos.pedido,
@@ -101,6 +102,8 @@ export class PedidosService {
         throw new BadRequestException({ detail: 'Solo se puede editar un pedido en borrador.' });
       }
       const datos = await this.datos(tx, dto);
+      // El que ya tenía se conserva, aunque su cuenta se haya desactivado.
+      if (dto.vendedor && dto.vendedor !== pedido.vendedor_id) await exigirVendedor(tx, dto.vendedor);
       await tx.lineaPedido.deleteMany({ where: { pedido_id: id } });
       await tx.pedido.update({
         where: { id },
@@ -119,6 +122,7 @@ export class PedidosService {
     await this.enTransaccion(async (tx) => {
       const pedido = await bloquearPedido(tx, id);
       exigirPaso(pedido.estado, 'confirmado');
+      const { condicion_pago } = await clienteActivo(tx, pedido.cliente_id);
 
       const lineas = await tx.lineaPedido.findMany({ where: { pedido_id: id } });
       await reservar(tx, lineas, 1);
@@ -130,7 +134,6 @@ export class PedidosService {
         });
       }
 
-      const { condicion_pago } = await tx.cliente.findUniqueOrThrow({ where: { id: pedido.cliente_id } });
       const dia = hoy();
       await tx.pedido.update({
         where: { id },
@@ -169,19 +172,37 @@ export class PedidosService {
   /** Libera lo reservado. Ya despachado no se anula. */
   async anular(id: number, usuario: AuthenticatedUser) {
     await this.enTransaccion(async (tx) => {
+      await bloquearCobros(tx, id);
       const pedido = await bloquearPedido(tx, id);
       exigirPaso(pedido.estado, 'anulado');
-      if (pedido.pagado > 0) {
-        throw new BadRequestException({
-          detail: 'El pedido tiene pagos asociados. Quítalos antes de anularlo.',
-        });
-      }
+      exigirSinPagos(pedido);
       if (CON_RESERVA.includes(pedido.estado)) {
         await reservar(tx, await tx.lineaPedido.findMany({ where: { pedido_id: id } }), -1);
       }
       await tx.despacho.updateMany({ where: { pedido_id: id }, data: { estado: 'anulado' } });
       await tx.pedido.update({ where: { id }, data: { estado: 'anulado' } });
+      await soltarCobros(tx, id);
       await registrarActividad(tx, usuario.id, `anuló el pedido ${id}`, `/pedidos/${id}`);
+    });
+    return this.listado.uno(id, usuario);
+  }
+
+  /** Lo que no se pudo entregar vuelve a bodega, y el pedido queda anulado. */
+  async devolver(id: number, usuario: AuthenticatedUser) {
+    await this.enTransaccion(async (tx) => {
+      await bloquearCobros(tx, id);
+      const pedido = await bloquearPedido(tx, id);
+      await tx.$queryRaw`SELECT id FROM despachos WHERE pedido_id = ${id} FOR UPDATE`;
+      const despacho = await tx.despacho.findUnique({ where: { pedido_id: id } });
+      if (pedido.estado !== 'despachado' || despacho?.estado !== 'no_entregado') {
+        throw new BadRequestException({ detail: 'Solo se devuelve a bodega un pedido que no se pudo entregar.' });
+      }
+      exigirSinPagos(pedido);
+      await reponerPedido(tx, id, usuario.id);
+      await tx.despacho.update({ where: { id: despacho.id }, data: { estado: 'anulado' } });
+      await tx.pedido.update({ where: { id }, data: { estado: 'anulado' } });
+      await soltarCobros(tx, id);
+      await registrarActividad(tx, usuario.id, `devolvió a bodega el pedido ${id}`, `/pedidos/${id}`);
     });
     return this.listado.uno(id, usuario);
   }
@@ -197,6 +218,7 @@ export class PedidosService {
   }
 
   private async datos(tx: Prisma.TransactionClient, dto: PedidoWriteDto) {
+    await clienteActivo(tx, dto.cliente);
     const retiro = dto.retiro ?? false;
     if (!retiro) await this.direccionDelCliente(tx, dto);
 
@@ -242,6 +264,27 @@ export class PedidosService {
     } catch (error) {
       throw traducirErrorDePrisma(error);
     }
+  }
+}
+
+function exigirSinPagos({ pagado }: { pagado: number }): void {
+  if (pagado > 0) {
+    throw new BadRequestException({ detail: 'El pedido tiene pagos asociados. Quítalos antes de anularlo.' });
+  }
+}
+
+/** A un cliente desactivado no se le vende. Lo ya confirmado sigue su curso. */
+async function clienteActivo(tx: Prisma.TransactionClient, id: number) {
+  const cliente = await tx.cliente.findUnique({ where: { id } });
+  if (!cliente) throw new BadRequestException({ cliente: ['El cliente no existe.'] });
+  if (!cliente.activo) throw new BadRequestException({ cliente: [`${cliente.nombre} está desactivado.`] });
+  return cliente;
+}
+
+async function exigirVendedor(tx: Prisma.TransactionClient, id: number): Promise<void> {
+  const cuenta = await tx.usuario.findUnique({ where: { id } });
+  if (!cuenta?.is_active || !VENTAS.includes(cuenta.rol)) {
+    throw new BadRequestException({ vendedor: ['Elige un vendedor activo.'] });
   }
 }
 
@@ -328,6 +371,8 @@ function serializar(p: Fila, usuario: AuthenticatedUser): Record<string, unknown
     vendedor: p.vendedor_id,
     vendedor_str: p.vendedor?.nombre || p.vendedor?.username || null,
     estado: p.estado,
+    // Anulado después de salir: solo pasa al devolverlo a bodega.
+    devuelto: p.estado === 'anulado' && p.despacho !== null && p.despacho.salida_en !== null,
     fecha: soloFecha(p.fecha),
     fecha_comprometida: soloFecha(p.fecha_comprometida),
     atrasado: PENDIENTES.includes(p.estado) && p.fecha_comprometida !== null && p.fecha_comprometida < dia,

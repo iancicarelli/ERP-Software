@@ -148,6 +148,8 @@ export class PagosService {
   /** Uno importado no se borra: volvería con la próxima importación. */
   async eliminar(id: number): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
+      // Bloqueado: a la vez, alguien puede estar pasándolo a otro pedido.
+      await tx.$queryRaw`SELECT id FROM pagos WHERE id = ${id} FOR UPDATE`;
       const pago = await tx.pago.findUnique({ where: { id } });
       if (!pago || pago.document_type !== TIPO_MANUAL) throw new NotFoundException('No encontrado.');
       await tx.pago.delete({ where: { id } });

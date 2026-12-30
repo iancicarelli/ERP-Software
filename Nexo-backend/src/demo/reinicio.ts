@@ -18,15 +18,22 @@ export async function esBaseDemo(prisma: Prisma.TransactionClient | PrismaClient
   return (await prisma.instalacion.findUnique({ where: { id: 1 } }))?.demo === true;
 }
 
-/** Primera vez: marca la base, que tiene que estar vacía, y la llena. */
+/** Cargar un año de datos puede no caber en los 5 s de Prisma. */
+const LIMITE = { maxWait: 10_000, timeout: 120_000 };
+
+/**
+ * Primera vez: marca la base, que tiene que estar vacía, y la llena. Todo junto:
+ * si se corta, no queda marcada. Una que ya quedó marcada y vacía se completa.
+ */
 export async function sembrarDemo(prisma: PrismaClient): Promise<void> {
+  const contenido = await preparar();
   await prisma.$transaction(async (tx) => {
     if ((await tx.usuario.count()) > 0 || (await tx.cliente.count()) > 0) {
       throw new Error('La base no está vacía: no se puede convertir en una demo.');
     }
-    await tx.instalacion.create({ data: { id: 1, demo: true } });
-  });
-  await reiniciarDemo(prisma);
+    await tx.instalacion.upsert({ where: { id: 1 }, create: { id: 1, demo: true }, update: { demo: true } });
+    await rellenar(tx, contenido);
+  }, LIMITE);
 }
 
 /**
@@ -34,23 +41,32 @@ export async function sembrarDemo(prisma: PrismaClient): Promise<void> {
  * quedan los datos anteriores. Se niega a correr sobre una base sin la marca.
  */
 export async function reiniciarDemo(prisma: PrismaClient): Promise<void> {
-  // Nadie entra con esta contraseña: en la demo se entra por perfil.
-  const password = await hashPassword(randomBytes(32).toString('hex'));
-  const datos = generarDatos(hoy(), new Date());
+  const contenido = await preparar();
+  await prisma.$transaction(async (tx) => {
+    if (!(await esBaseDemo(tx))) {
+      throw new Error('Esta base no es una demo: el reinicio borraría datos reales.');
+    }
+    await rellenar(tx, contenido);
+  }, LIMITE);
+}
 
-  await prisma.$transaction(
-    async (tx) => {
-      if (!(await esBaseDemo(tx))) {
-        throw new Error('Esta base no es una demo: el reinicio borraría datos reales.');
-      }
-      await tx.$executeRawUnsafe(
-        `TRUNCATE ${TABLAS.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY`,
-      );
-      await cargar(tx, datos, password);
-      await tx.instalacion.update({ where: { id: 1 }, data: { reiniciada_en: new Date() } });
-    },
-    { maxWait: 10_000, timeout: 120_000 },
-  );
+interface Contenido {
+  datos: DatosDemo;
+  password: string;
+}
+
+async function preparar(): Promise<Contenido> {
+  return {
+    datos: generarDatos(hoy(), new Date()),
+    // Nadie entra con esta contraseña: en la demo se entra por perfil.
+    password: await hashPassword(randomBytes(32).toString('hex')),
+  };
+}
+
+async function rellenar(tx: Prisma.TransactionClient, { datos, password }: Contenido): Promise<void> {
+  await tx.$executeRawUnsafe(`TRUNCATE ${TABLAS.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY`);
+  await cargar(tx, datos, password);
+  await tx.instalacion.update({ where: { id: 1 }, data: { reiniciada_en: new Date() } });
 }
 
 async function cargar(tx: Prisma.TransactionClient, datos: DatosDemo, password: string): Promise<void> {

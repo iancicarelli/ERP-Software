@@ -1,3 +1,4 @@
+import { hoy, sumarDias } from '../common/fechas';
 import { crearEntorno, datosBase, Entorno } from '../pruebas/entorno';
 
 describe('compras, recepción e inventario', () => {
@@ -126,5 +127,100 @@ describe('compras, recepción e inventario', () => {
     expect((await e.como.admin('DELETE', `/categorias/${d.categoria.id}/`)).status).toBe(409);
     expect((await e.como.admin('DELETE', `/proveedores/${d.proveedor.id}/`)).status).toBe(409);
     expect((await e.como.bodega('POST', '/categorias/', { nombre: 'Ferretería' })).body.nombre).toBeDefined();
+  });
+
+  describe('una compra con costo $0 no existe', () => {
+    const recibirTodo = (compra: { id: number; lineas: { id: number; cantidad: number }[] }) =>
+      e.como.bodega('POST', `/compras/${compra.id}/recepciones/`, {
+        lineas: compra.lineas.map((l) => ({ linea: l.id, cantidad: l.cantidad })),
+      });
+    const sinCosto = (codigo: string, stock = 0) =>
+      e.prisma.producto.create({ data: { codigo, nombre: `Nuevo ${codigo}`, categoria_id: d.categoria.id, precio: 500, stock } });
+
+    it('bodega guarda el borrador; no se envía hasta completar el costo', async () => {
+      const nuevo = await sinCosto('SC-1');
+      const lineas = [{ producto: nuevo.id, cantidad: 3 }, { producto: d.taladro.id, cantidad: 1 }];
+      const r = await e.como.bodega('POST', '/compras/', { proveedor: d.proveedor.id, lineas });
+      expect(r.status).toBe(201);
+      expect(r.body.sin_costo).toEqual(['Nuevo SC-1']);
+      expect(r.texto).not.toMatch(/"(costo|total|saldo|subtotal|pagos)"/);
+
+      const envio = await accion(r.body.id, 'enviar');
+      expect(envio.status).toBe(400);
+      expect(envio.body.detail).toContain('Nuevo SC-1');
+      expect(envio.body.detail).not.toContain('Producto TAL');
+      expect((await e.como.admin('GET', `/compras/${r.body.id}/`)).body).toMatchObject({ estado: 'borrador', sin_costo: ['Nuevo SC-1'] });
+
+      const editada = await e.como.admin('PUT', `/compras/${r.body.id}/`, {
+        proveedor: d.proveedor.id, lineas: [{ ...lineas[0], costo: 250 }, { ...lineas[1], costo: 600 }],
+      });
+      expect(editada.body.sin_costo).toEqual([]);
+      expect((await accion(r.body.id, 'enviar')).status).toBe(200);
+      expect((await recibirTodo(editada.body)).body.estado).toBe('recibida');
+      expect((await e.prisma.producto.findUniqueOrThrow({ where: { id: nuevo.id } })).costo).toBe(250);
+    });
+
+    it('quien ve costos no guarda un 0 escrito a mano', async () => {
+      const cuerpo = (costo: number) => ({ proveedor: d.proveedor.id, lineas: [{ producto: d.taladro.id, cantidad: 1, costo }] });
+      const alta = await e.como.admin('POST', '/compras/', cuerpo(0));
+      expect(alta.status).toBe(400);
+      expect(alta.body.lineas[0]).toContain('Producto TAL');
+      const compra = await nueva(1);
+      expect((await e.como.admin('PUT', `/compras/${compra.id}/`, cuerpo(0))).status).toBe(400);
+      expect((await e.como.admin('GET', `/compras/${compra.id}/`)).body.total).toBe(1000);
+      // A bodega se le ignora el costo que mande, también un 0.
+      expect((await e.como.bodega('POST', '/compras/', cuerpo(0))).status).toBe(201);
+    });
+
+    it('si el producto ya consiguió costo, el borrador de bodega lo toma al editarse', async () => {
+      const nuevo = await sinCosto('SC-2');
+      const cuerpo = { proveedor: d.proveedor.id, lineas: [{ producto: nuevo.id, cantidad: 1 }] };
+      const { body } = await e.como.bodega('POST', '/compras/', cuerpo);
+      await e.prisma.producto.update({ where: { id: nuevo.id }, data: { costo: 90 } });
+      expect((await e.como.bodega('PUT', `/compras/${body.id}/`, cuerpo)).body.sin_costo).toEqual([]);
+    });
+
+    it('lo que ya había sin costo no arrastra el promedio hacia 0', async () => {
+      const nuevo = await sinCosto('SC-3', 1000);
+      const { body } = await e.como.admin('POST', '/compras/', {
+        proveedor: d.proveedor.id, lineas: [{ producto: nuevo.id, cantidad: 1, costo: 100 }],
+      });
+      await accion(body.id, 'enviar');
+      await recibirTodo(body);
+      expect(await e.prisma.producto.findUniqueOrThrow({ where: { id: nuevo.id } })).toMatchObject({ stock: 1001, costo: 100 });
+    });
+  });
+
+  it('a un proveedor desactivado no se le compra, pero lo enviado sigue su curso', async () => {
+    const activar = (activo: boolean) => e.prisma.proveedor.update({ where: { id: d.proveedor.id }, data: { activo } });
+    const [borrador, enviada] = [await nueva(1), await nueva(2)];
+    await accion(enviada.id, 'enviar');
+    await activar(false);
+    try {
+      const cuerpo = { proveedor: d.proveedor.id, lineas: [{ producto: d.taladro.id, cantidad: 1, costo: 5 }] };
+      for (const r of [
+        await e.como.admin('POST', '/compras/', cuerpo),
+        await e.como.admin('PUT', `/compras/${borrador.id}/`, cuerpo),
+        await accion(borrador.id, 'enviar'),
+      ]) {
+        expect(r.status).toBe(400);
+        expect(r.body.proveedor[0]).toMatch(/desactivado/);
+      }
+      const recibida = await e.como.bodega('POST', `/compras/${enviada.id}/recepciones/`, { lineas: [{ linea: enviada.lineas[0].id, cantidad: 2 }] });
+      expect(recibida.body.estado).toBe('recibida');
+      const pago = await e.como.finanzas('POST', '/pagos-proveedores/', { compra: enviada.id, monto: 2000, medio: 'Cheque', fecha: '2026-12-30' });
+      expect(pago.status).toBe(201);
+    } finally {
+      await activar(true);
+    }
+  });
+
+  it('no se registra un pago a proveedor con fecha futura', async () => {
+    const compra = await nueva(1);
+    await accion(compra.id, 'enviar');
+    const pagar = (dia: Date) =>
+      e.como.finanzas('POST', '/pagos-proveedores/', { compra: compra.id, monto: 10, medio: 'Cheque', fecha: dia.toISOString().slice(0, 10) });
+    expect((await pagar(sumarDias(hoy(), 1))).body.fecha).toHaveLength(1);
+    expect((await pagar(hoy())).status).toBe(201);
   });
 });

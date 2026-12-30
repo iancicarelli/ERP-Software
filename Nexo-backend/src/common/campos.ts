@@ -13,7 +13,7 @@ import {
 } from 'class-validator';
 
 import { IsEntero } from './enteros';
-import { IsFechaReal } from './fechas';
+import { IsFechaNoFutura, IsFechaReal } from './fechas';
 import { normalizarRut } from './rut';
 
 /**
@@ -86,10 +86,12 @@ export function SiONo(): PropertyDecorator {
   );
 }
 
-export function Fecha({ opcional }: Opciones = {}): PropertyDecorator {
+/** `hastaHoy`: de algo que ya pasó, como un pago. */
+export function Fecha({ opcional, hastaHoy }: Opciones & { hastaHoy?: boolean } = {}): PropertyDecorator {
   return applyDecorators(
     ...siOpcional(opcional),
     IsFechaReal('Debe ser una fecha que exista, con formato AAAA-MM-DD.'),
+    ...(hastaHoy ? [IsFechaNoFutura('No puede ser posterior a hoy.')] : []),
   );
 }
 

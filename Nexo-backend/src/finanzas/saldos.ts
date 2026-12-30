@@ -56,6 +56,25 @@ export async function pedidoPorCobrar(
   return pedido;
 }
 
+/**
+ * Los cobros de un pedido, antes que el pedido mismo: es el orden en que los
+ * toman asociar e importar, y así no se bloquean entre sí.
+ */
+export async function bloquearCobros(tx: Prisma.TransactionClient, pedido_id: number): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM pagos WHERE pedido_id = ${pedido_id} ORDER BY id FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM transferencias WHERE pedido_id = ${pedido_id} ORDER BY id FOR UPDATE`;
+}
+
+/**
+ * Suelta lo que sigue apuntando a un pedido que se anula, sin quitarle el
+ * cliente. A esa altura nada suma: son transferencias rechazadas o montos en 0.
+ * Si después el banco las da por buenas, aparecen por asociar.
+ */
+export async function soltarCobros(tx: Prisma.TransactionClient, pedido_id: number): Promise<void> {
+  await tx.pago.updateMany({ where: { pedido_id }, data: { pedido_id: null } });
+  await tx.transferencia.updateMany({ where: { pedido_id }, data: { pedido_id: null } });
+}
+
 /** Suma de líneas que cabe en la base. */
 export function totalValido(subtotales: number[]): number {
   const total = subtotales.reduce((suma, s) => suma + s, 0);

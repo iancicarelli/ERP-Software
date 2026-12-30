@@ -16,6 +16,7 @@ from ..components.piezas import (
     caja,
     cargando,
     chip,
+    confirmar,
     datos,
     mientras_carga,
     renglones,
@@ -67,6 +68,19 @@ class Salida(Sesion):
         if not r.ok:
             return rx.toast.error(r.mensaje)
         return [rx.toast.success("En ruta. El stock ya se descontó."), *self._refrescar()]
+
+
+class Devolucion(Sesion):
+    """Lo que no se pudo entregar vuelve a bodega. Se usa en la ficha del pedido y en la del despacho."""
+
+    @rx.event
+    async def devolver(self, pedido: int):
+        r = await self._pedir("POST", f"/pedidos/{pedido}/accion/", cuerpo={"action": "devolver"})
+        if r.salida:
+            return r.salida
+        if not r.ok:
+            return rx.toast.error(r.mensaje)
+        return [rx.toast.success("Devuelto a bodega: el stock ya subió."), *self._refrescar()]
 
 
 class _Cierre(Formulario, mixin=True):
@@ -340,6 +354,8 @@ class FichaDespacho(Ficha, Sesion):
     sale: bool = False
     llega: bool = False
     reprograma: bool = False
+    devuelve: bool = False
+    aviso: str = ""
 
     @rx.var
     def id_despacho(self) -> int:
@@ -355,6 +371,14 @@ class FichaDespacho(Ficha, Sesion):
         self.sale = mueve and e == "programado"
         self.llega = mueve and e == "en_ruta"
         self.reprograma = self.en_bodega and e in ("programado", "no_entregado")
+        self.devuelve = self.en_bodega and e == "no_entregado"
+        self.aviso = ""
+        if e == "no_entregado":
+            self.aviso = "No se pudo entregar. " + (
+                "Reprográmalo o devuélvelo a bodega." if self.en_bodega else "Bodega tiene que reprogramarlo o recibirlo de vuelta."
+            )
+        elif e == "anulado" and d["salida_en"]:
+            self.aviso = "No se pudo entregar y volvió a bodega. El pedido quedó anulado."
         self.indicaciones = d["pedido_notas"] or ""
         self.datos = [
             Dato("Cliente", d["cliente_str"]),
@@ -449,6 +473,16 @@ def _dialogos() -> rx.Component:
     return rx.fragment(
         dialogo(FormEntrega, guardar="Entregado", ancho="460px"),
         dialogo(FormFallo, ancho="460px"),
+    )
+
+
+def boton_devolver(pedido) -> rx.Component:
+    return confirmar(
+        boton("Devolver a bodega", claro=True),
+        "Devolver a bodega",
+        "Los productos vuelven al stock y el pedido queda anulado, con su despacho. No se puede deshacer.",
+        "Devolver a bodega",
+        Devolucion.devolver(pedido),
     )
 
 
@@ -571,6 +605,7 @@ def ficha() -> rx.Component:
                     boton_enlace("Ver pedido", rx.Var.create("/pedidos/") + F.pedido.to_string(), claro=True),
                 ),
                 boton("Guía en PDF", claro=True, on_click=Guias.descargar(F.id_despacho, F.guia)),
+                rx.cond(F.devuelve, boton_devolver(F.pedido)),
                 rx.cond(F.reprograma, boton("Reprogramar", claro=True, on_click=FormDespacho.editar(F.id_despacho))),
                 rx.cond(F.sale, boton("Salir a entregar", on_click=Salida.salir(F.id_despacho))),
                 rx.cond(
@@ -582,6 +617,7 @@ def ficha() -> rx.Component:
                 ),
                 volver=("Despachos", "/despachos"),
             ),
+            rx.cond(F.aviso != "", rx.el.p(F.aviso, class_name="nota")),
             rx.el.div(
                 caja(
                     "Destino",

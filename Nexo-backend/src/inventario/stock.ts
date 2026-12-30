@@ -113,7 +113,10 @@ export async function moverStock(
   Object.assign(producto, { stock, reservado, costo });
 }
 
-/** Promedio ponderado entre lo que había y lo que llega, en pesos enteros. */
+/**
+ * Promedio ponderado entre lo que había y lo que llega, en pesos enteros. Un costo
+ * 0 es uno que no se conoce: no se promedia, o abarataría lo que llega.
+ */
 export function costoPromedio(
   stock: number,
   costo: number,
@@ -121,5 +124,5 @@ export function costoPromedio(
   costoRecibido: number,
 ): number {
   const total = stock + recibido;
-  return total <= 0 ? costoRecibido : Math.round((stock * costo + recibido * costoRecibido) / total);
+  return total <= 0 || costo === 0 ? costoRecibido : Math.round((stock * costo + recibido * costoRecibido) / total);
 }

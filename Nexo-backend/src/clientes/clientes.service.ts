@@ -87,7 +87,12 @@ export class ClientesService {
       completar: (filas) => this.conResumen(filas),
       totales: async (where) => {
         const { _sum } = await prisma.pedido.aggregate({
-          where: { cliente: where, estado: { in: [...PEDIDOS_VIGENTES] } },
+          // Solo lo impago: uno pagado de más no descuenta la deuda de otro.
+          where: {
+            cliente: where,
+            estado: { in: [...PEDIDOS_VIGENTES] },
+            pagado: { lt: prisma.pedido.fields.total },
+          },
           _sum: { total: true, pagado: true },
         });
         return { por_cobrar: (_sum.total ?? 0) - (_sum.pagado ?? 0) };

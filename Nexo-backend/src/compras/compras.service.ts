@@ -74,6 +74,7 @@ export class ComprasService {
 
   async crear(dto: CompraWriteDto, usuario: AuthenticatedUser) {
     const id = await this.enTransaccion(async (tx) => {
+      await proveedorActivo(tx, dto.proveedor);
       const { lineas, total } = await this.lineas(tx, dto, usuario);
       const compra = await tx.compra.create({
         data: {
@@ -98,6 +99,7 @@ export class ComprasService {
       if (compra.estado !== 'borrador') {
         throw new BadRequestException({ detail: 'Solo se puede editar una compra en borrador.' });
       }
+      await proveedorActivo(tx, dto.proveedor);
       const { lineas, total } = await this.lineas(tx, dto, usuario, id);
       await tx.lineaCompra.deleteMany({ where: { compra_id: id } });
       await tx.compra.update({
@@ -121,9 +123,17 @@ export class ComprasService {
       if (compra.estado !== 'borrador') {
         throw new BadRequestException({ detail: 'Esta compra ya se envió o está anulada.' });
       }
-      const { condicion_pago } = await tx.proveedor.findUniqueOrThrow({
-        where: { id: compra.proveedor_id },
+      const { condicion_pago } = await proveedorActivo(tx, compra.proveedor_id);
+      const sinCosto = await tx.lineaCompra.findMany({
+        where: { compra_id: id, costo: 0 },
+        include: { producto: true },
+        orderBy: { id: 'asc' },
       });
+      if (sinCosto.length > 0) {
+        throw new BadRequestException({
+          detail: `Falta el costo de ${sinCosto.map((l) => l.producto.nombre).join(', ')}. Complétalo antes de enviar.`,
+        });
+      }
       const dia = hoy();
       await tx.compra.update({
         where: { id },
@@ -248,7 +258,11 @@ export class ComprasService {
     const lineas = pedidas.map(({ producto, cantidad, costo }) => {
       const actual = productos.get(producto);
       if (!actual) throw new BadRequestException({ lineas: ['Uno de los productos no existe.'] });
-      const conocido = previos.get(producto) ?? actual.costo;
+      if (veCostos(usuario) && costo === 0) {
+        throw new BadRequestException({ lineas: [`${actual.nombre}: el costo debe ser mayor que cero.`] });
+      }
+      // Un 0 es un costo que falta, no uno conocido.
+      const conocido = previos.get(producto) || actual.costo;
       return {
         producto_id: producto,
         cantidad,
@@ -272,6 +286,14 @@ export class ComprasService {
       throw traducirErrorDePrisma(error);
     }
   }
+}
+
+/** A un proveedor desactivado no se le compra. Lo ya enviado sigue su curso. */
+async function proveedorActivo(tx: Prisma.TransactionClient, id: number) {
+  const proveedor = await tx.proveedor.findUnique({ where: { id } });
+  if (!proveedor) throw new BadRequestException({ proveedor: ['El proveedor no existe.'] });
+  if (!proveedor.activo) throw new BadRequestException({ proveedor: [`${proveedor.nombre} está desactivado.`] });
+  return proveedor;
 }
 
 export function unicas<T>(lineas: T[], clave: (l: T) => number, mensaje: string): T[] {
@@ -343,6 +365,8 @@ function serializar(c: Fila, usuario: AuthenticatedUser): Record<string, unknown
     enviada_por: nombre(c.enviada_por),
     unidades,
     recibido,
+    // Solo los nombres: también lo ve bodega, que no conoce los montos.
+    sin_costo: c.lineas.filter((l) => l.costo === 0).map((l) => l.producto.nombre),
     ...(costos && {
       total: c.total,
       pagado: c.pagado,

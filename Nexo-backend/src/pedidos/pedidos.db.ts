@@ -218,4 +218,155 @@ describe('del pedido a la entrega', () => {
     expect(await contar('por_preparar=true')).toBe(1);
     expect(await contar('sin_despacho=true')).toBe(1);
   });
+
+  /** Deja un pedido en la calle, con la entrega fallida. */
+  const sinEntregar = async (cantidad: number, extra: object = {}) => {
+    const id = await nuevo(cantidad, extra);
+    await accion('vendedor', id, 'confirmar');
+    await accion('bodega', id, 'preparar');
+    const guia = await e.como.bodega('POST', '/despachos/', { pedido: id, repartidor: e.ids.repartidor, fecha: '2026-12-30' });
+    const ruta = `/despachos/${guia.body.id}/`;
+    await e.como.repartidor('POST', `${ruta}accion/`, { accion: 'salir' });
+    const fallo = await e.como.repartidor('POST', `${ruta}accion/`, { accion: 'fallar', nota: 'No lo quiso' });
+    expect(fallo.body.estado).toBe('no_entregado');
+    return { id, ruta };
+  };
+
+  describe('devolver a bodega', () => {
+    it('vuelve el stock, baja la deuda y deja de estar pendiente', async () => {
+      const deuda = async () => (await e.como.admin('GET', `/clientes/${d.cliente.id}/`)).body.deuda;
+      const ventas = async () => (await e.como.admin('GET', '/metricas/resumen/')).body.cifras.ventas;
+      const antes = { deuda: await deuda(), ventas: await ventas() };
+      const cemento = await producto(d.cemento.id);
+      const { id, ruta } = await sinEntregar(4, {
+        lineas: [{ producto: d.cemento.id, cantidad: 5 }, { producto: d.taladro.id, cantidad: 4 }],
+      });
+      // Otro pedido reservado y un costo nuevo: la devolución no toca ninguno.
+      const otro = await nuevo(2);
+      await accion('vendedor', otro, 'confirmar');
+      await e.prisma.producto.update({ where: { id: d.taladro.id }, data: { costo: 777 } });
+      expect(await producto(d.taladro.id)).toMatchObject({ stock: 6, reservado: 2 });
+      expect((await e.como.vendedor('GET', `/pedidos/${id}/`)).body).toMatchObject({ estado: 'despachado', devuelto: false });
+
+      const r = await accion('bodega', id, 'devolver');
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ estado: 'anulado', devuelto: true, saldo: 0, pago: null, despacho: { estado: 'anulado' } });
+      expect(await producto(d.taladro.id)).toMatchObject({ stock: 10, reservado: 2, costo: 777 });
+      expect(await producto(d.cemento.id)).toMatchObject({ stock: cemento.stock, reservado: cemento.reservado });
+      expect(await e.prisma.movimientoStock.findMany({ where: { pedido_id: id, tipo: 'entrada' }, orderBy: { producto_id: 'asc' } })).toEqual([
+        expect.objectContaining({ producto_id: d.taladro.id, cantidad: 4, stock_resultante: 10, usuario_id: e.ids.bodega, motivo: `Devolución del pedido ${id}` }),
+        expect.objectContaining({ producto_id: d.cemento.id, cantidad: 5, motivo: `Devolución del pedido ${id}` }),
+      ]);
+      expect((await e.como.admin('GET', '/inicio/')).body.actividad[0].texto).toBe(`devolvió a bodega el pedido ${id}`);
+
+      expect(await deuda()).toBe(antes.deuda + 2000);
+      expect(await ventas()).toBe(antes.ventas + 2000);
+      const inicio = (await e.como.admin('GET', '/inicio/')).body;
+      expect(inicio.despachar.map((x: { pedido: number }) => x.pedido)).not.toContain(id);
+      expect(inicio.por_cobrar.map((x: { id: number }) => x.id)).not.toContain(id);
+      expect((await e.como.bodega('PUT', ruta, { repartidor: e.ids.repartidor, fecha: '2026-12-31' })).status).toBe(400);
+    });
+
+    it('dos a la vez devuelven una sola', async () => {
+      const { id } = await sinEntregar(4);
+      const r = await Promise.all([accion('bodega', id, 'devolver'), accion('admin', id, 'devolver')]);
+      expect(r.map((x) => x.status).sort()).toEqual([200, 400]);
+      expect(await producto(d.taladro.id)).toMatchObject({ stock: 10, reservado: 0 });
+    });
+
+    it('solo con la entrega fallida, y solo bodega o administración', async () => {
+      const borrador = await nuevo(1);
+      const r = await accion('bodega', borrador, 'devolver');
+      expect(r.status).toBe(400);
+      expect(r.body.detail).toMatch(/no se pudo entregar/);
+
+      const { id, ruta } = await sinEntregar(2);
+      expect((await accion('vendedor', id, 'devolver')).status).toBe(403);
+      // Anular sigue sin servir para algo que ya salió de bodega.
+      expect((await accion('admin', id, 'anular')).status).toBe(400);
+      await e.como.bodega('PUT', ruta, { repartidor: e.ids.repartidor, fecha: '2026-12-31' });
+      expect((await accion('bodega', id, 'devolver')).body.detail).toMatch(/no se pudo entregar/);
+      await e.como.repartidor('POST', `${ruta}accion/`, { accion: 'salir' });
+      expect((await accion('bodega', id, 'devolver')).body.detail).toMatch(/no se pudo entregar/);
+      await e.como.repartidor('POST', `${ruta}accion/`, { accion: 'entregar' });
+      expect((await accion('bodega', id, 'devolver')).status).toBe(400);
+      expect(await producto(d.taladro.id)).toMatchObject({ stock: 8 });
+    });
+
+    it('con pagos se niega igual que al anular, y no mueve nada', async () => {
+      const { id } = await sinEntregar(3);
+      const pago = await e.como.finanzas('POST', '/pagos/', { pedido: id, monto: 500, medio: 'Efectivo', fecha: '2026-12-30' });
+      const r = await accion('bodega', id, 'devolver');
+      expect(r.status).toBe(400);
+      expect(r.body.detail).toBe('El pedido tiene pagos asociados. Quítalos antes de anularlo.');
+      expect(await producto(d.taladro.id)).toMatchObject({ stock: 7 });
+      await e.como.admin('DELETE', `/pagos/${pago.body.id}/`);
+      expect((await accion('bodega', id, 'devolver')).status).toBe(200);
+    });
+
+    it('en las métricas de bodega no se suma con lo recibido de compras', async () => {
+      const { id } = await sinEntregar(4);
+      await accion('bodega', id, 'devolver');
+      const { movimientos, proveedores } = (await e.como.admin('GET', '/metricas/bodega/?periodo=anio')).body;
+      expect(movimientos).toEqual([
+        { tipo: 'devolucion', cantidad: 4, veces: 1 },
+        { tipo: 'salida', cantidad: -4, veces: 1 },
+      ]);
+      expect(proveedores).toEqual([]);
+    });
+  });
+
+  it('un cliente desactivado no compra, pero lo confirmado sigue su curso', async () => {
+    const activar = (activo: boolean) => e.prisma.cliente.update({ where: { id: d.cliente.id }, data: { activo } });
+    const cuerpo = { cliente: d.cliente.id, direccion: d.direccion.id, lineas: [{ producto: d.taladro.id, cantidad: 1 }] };
+    const [borrador, confirmado] = [await nuevo(1), await nuevo(2)];
+    await accion('vendedor', confirmado, 'confirmar');
+    await activar(false);
+    try {
+      for (const r of [
+        await e.como.vendedor('POST', '/pedidos/', cuerpo),
+        await e.como.vendedor('PUT', `/pedidos/${borrador}/`, cuerpo),
+        await accion('vendedor', borrador, 'confirmar'),
+      ]) {
+        expect(r.status).toBe(400);
+        expect(r.body.cliente[0]).toMatch(/desactivado/);
+      }
+      expect(await producto(d.taladro.id)).toMatchObject({ reservado: 2 });
+
+      expect((await accion('bodega', confirmado, 'preparar')).status).toBe(200);
+      const guia = await e.como.bodega('POST', '/despachos/', { pedido: confirmado, repartidor: e.ids.repartidor, fecha: '2026-12-30' });
+      for (const paso of ['salir', 'entregar']) {
+        expect((await e.como.repartidor('POST', `/despachos/${guia.body.id}/accion/`, { accion: paso })).status).toBe(200);
+      }
+      const pago = await e.como.finanzas('POST', '/pagos/', { pedido: confirmado, monto: 2000, medio: 'Efectivo', fecha: '2026-12-30' });
+      expect(pago.status).toBe(201);
+    } finally {
+      await activar(true);
+    }
+  });
+
+  it('el vendedor es una cuenta activa que vende', async () => {
+    const cuerpo = (vendedor?: number) => ({
+      cliente: d.cliente.id, direccion: d.direccion.id, vendedor, lineas: [{ producto: d.taladro.id, cantidad: 1 }],
+    });
+    const crear = (vendedor: number) => e.como.vendedor('POST', '/pedidos/', cuerpo(vendedor));
+    const cuenta = await e.prisma.usuario.create({ data: { username: `ven${Date.now()}`, password: 'x', rol: 'vendedor' } });
+
+    for (const id of [e.ids.repartidor, e.ids.bodega, e.ids.finanzas, 999999]) {
+      const r = await crear(id);
+      expect(r.status).toBe(400);
+      expect(r.body.vendedor[0]).toMatch(/vendedor/);
+    }
+    expect((await crear(e.ids.admin)).body.vendedor).toBe(e.ids.admin);
+    const { body: pedido } = await crear(cuenta.id);
+    expect(pedido.vendedor).toBe(cuenta.id);
+
+    await e.prisma.usuario.update({ where: { id: cuenta.id }, data: { is_active: false } });
+    expect((await crear(cuenta.id)).status).toBe(400);
+    const editar = (vendedor?: number) => e.como.vendedor('PUT', `/pedidos/${pedido.id}/`, cuerpo(vendedor));
+    expect((await editar(cuenta.id)).body.vendedor).toBe(cuenta.id);
+    expect((await editar()).body.vendedor).toBe(cuenta.id);
+    expect((await editar(e.ids.repartidor)).status).toBe(400);
+    expect((await editar(e.ids.vendedor)).body.vendedor).toBe(e.ids.vendedor);
+  });
 });
