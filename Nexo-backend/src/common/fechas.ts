@@ -61,6 +61,11 @@ export function aFecha(valor: string | null | undefined): Date | null | undefine
   return new Date(conZona || soloDia ? valor : `${valor.replace(' ', 'T')}Z`);
 }
 
+/** Los años que se pueden consultar. Fuera de ellos la base falla, y nadie vendió nada. */
+export const ANIOS_CONSULTABLES = 'Debe estar entre los años 2000 y 2100.';
+export const esConsultable = (fecha: Date): boolean =>
+  fecha.getUTCFullYear() >= 2000 && fecha.getUTCFullYear() <= 2100;
+
 /** `Date` → `"YYYY-MM-DD"`. Para columnas `@db.Date`. */
 export function soloFecha(fecha: Date | null): string | null {
   return fecha ? fecha.toISOString().slice(0, 10) : null;

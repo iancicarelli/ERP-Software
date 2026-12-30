@@ -14,6 +14,7 @@ import {
   vacioANull,
 } from '../common';
 import { PEDIDOS_VIGENTES } from '../finanzas/saldos';
+import { exigirVendedor } from '../pedidos/pedidos.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { filtrosDeClientes } from './clientes.filters';
 import { ClienteWriteDto } from './dto/cliente.dto';
@@ -135,6 +136,7 @@ export class ClientesService {
 
   async crear(dto: ClienteWriteDto, usuario: AuthenticatedUser) {
     const id = await this.guardar(async (tx) => {
+      if (dto.vendedor) await exigirVendedor(tx, dto.vendedor);
       const cliente = await tx.cliente.create({
         data: {
           ...aDatos(dto),
@@ -152,7 +154,12 @@ export class ClientesService {
   /** Los campos ausentes no se tocan: Prisma ignora `undefined`. */
   async actualizar(id: number, dto: ClienteWriteDto, usuario: AuthenticatedUser) {
     await this.listado.uno(id, usuario);
-    await this.guardar((tx) => tx.cliente.update({ where: { id }, data: aDatos(dto) }));
+    await this.guardar(async (tx) => {
+      const actual = await tx.cliente.findUniqueOrThrow({ where: { id } });
+      // El que ya tenía se conserva, aunque su cuenta se haya desactivado.
+      if (dto.vendedor && dto.vendedor !== actual.vendedor_id) await exigirVendedor(tx, dto.vendedor);
+      await tx.cliente.update({ where: { id }, data: aDatos(dto) });
+    });
     return this.listado.uno(id, usuario);
   }
 

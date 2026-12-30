@@ -61,8 +61,17 @@ export class DireccionesService {
           cliente: ['No se puede cambiar el cliente: la dirección tiene pedidos.'],
         });
       }
-      if (dto.principal) await this.quitarPrincipal(tx, dto.cliente, id);
-      await tx.direccion.update({ where: { id }, data: aDatos(dto) });
+      if (actual.cliente_id === dto.cliente) {
+        if (dto.principal) await this.quitarPrincipal(tx, dto.cliente, id);
+        await tx.direccion.update({ where: { id }, data: aDatos(dto) });
+        return id;
+      }
+      // Donde llega manda la principal que ya haya; donde se va, otra toma su lugar.
+      const alla = await tx.direccion.findMany({ where: { cliente_id: dto.cliente }, select: { principal: true } });
+      const principal =
+        alla.length === 0 || (!alla.some((d) => d.principal) && (dto.principal ?? actual.principal));
+      await tx.direccion.update({ where: { id }, data: { ...aDatos(dto), principal } });
+      if (actual.principal) await this.nombrarPrincipal(tx, actual.cliente_id);
       return id;
     });
   }
@@ -83,6 +92,12 @@ export class DireccionesService {
       where: { cliente_id, principal: true, ...(salvo && { id: { not: salvo } }) },
       data: { principal: false },
     });
+  }
+
+  /** Primero una que se use; entre iguales, la más antigua. */
+  private async nombrarPrincipal(tx: Prisma.TransactionClient, cliente_id: number): Promise<void> {
+    const otra = await tx.direccion.findFirst({ where: { cliente_id }, orderBy: [{ activo: 'desc' }, { id: 'asc' }] });
+    if (otra) await tx.direccion.update({ where: { id: otra.id }, data: { principal: true } });
   }
 
   private async guardar<T>(operacion: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {

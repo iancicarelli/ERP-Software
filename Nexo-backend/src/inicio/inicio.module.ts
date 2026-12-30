@@ -4,7 +4,7 @@ import type { Prisma, Rol } from '@prisma/client';
 import { AuthenticatedUser, CurrentUser, Roles, TODOS_LOS_ROLES, veCostos } from '../auth';
 import { horaLocal, hoy, soloFecha, sumarDias } from '../common';
 import { numeroDeGuia } from '../despachos/guia';
-import { PEDIDOS_VIGENTES } from '../finanzas/saldos';
+import { PEDIDOS_VIGENTES, TRANSFERENCIA_VALIDA } from '../finanzas/saldos';
 import { PrismaService } from '../prisma/prisma.service';
 
 const POR_BLOQUE = 5;
@@ -215,7 +215,7 @@ export class InicioService {
         where: {
           ...suelto,
           fecha: { gte: desde },
-          OR: [{ estado: null }, { estado: { not: 'Rechazada' } }],
+          ...TRANSFERENCIA_VALIDA,
         },
         orderBy: { fecha: 'desc' },
         take: POR_BLOQUE,

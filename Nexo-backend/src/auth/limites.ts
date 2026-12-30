@@ -61,10 +61,17 @@ export class LimitesService {
     );
   }
 
-  /** Antes de mirar la contraseña. */
-  comprobarLogin = (ip: string): void => this.comprobar(ip, FALLOS_DE_LOGIN);
-  /** Después de una contraseña equivocada. */
-  anotarFallo = (ip: string): void => this.usar(ip, FALLOS_DE_LOGIN);
+  /** Antes de mirar la contraseña. Lanza 429 si ya no quedan intentos. */
+  contarIntento = (ip: string): void => this.usar(ip, FALLOS_DE_LOGIN);
+
+  /** La contraseña era correcta, o no se llegó a mirar: ese intento no cuenta. */
+  devolverIntento(ip: string): void {
+    const clave = `${FALLOS_DE_LOGIN.que}|${ip}`;
+    const ventana = this.vigente(clave);
+    if (!ventana) return;
+    ventana.usos -= 1;
+    if (ventana.usos <= 0) this.ventanas.delete(clave);
+  }
 
   /** Empieza de cero. */
   olvidar(): void {

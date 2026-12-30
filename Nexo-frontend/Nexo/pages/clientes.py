@@ -1,5 +1,6 @@
 """Clientes y sus direcciones."""
 from typing import ClassVar
+from urllib.parse import quote
 
 import reflex as rx
 
@@ -145,6 +146,7 @@ class FichaCliente(Ficha, Sesion):
     notas: str = ""
     direcciones: list[Fila] = []
     pedidos: list[Fila] = []
+    ver_pedidos: str = ""
 
     @rx.var
     def id_cliente(self) -> int:
@@ -153,6 +155,7 @@ class FichaCliente(Ficha, Sesion):
     async def _armar(self, d: dict):
         self.titulo = d["nombre"]
         self.bajada = " · ".join(filter(None, (d["rut"], TIPO_CLIENTE[d["tipo"]], d["giro"])))
+        self.ver_pedidos = f"/pedidos?search={quote(d['nombre'], safe='')}"
         self.aviso_rut = not d["rut_correcto"]
         self.situacion = situacion(d)
         self.puede_pedir = self.vende and d["activo"]
@@ -310,7 +313,7 @@ def ficha() -> rx.Component:
                     tabla_simple(("Pedido", "Productos", "Comprometido", "Total", "Pago", "Estado"), F.pedidos, (3,)),
                     rx.el.p("Todavía no compra.", class_name="vacio"),
                 ),
-                ruta=rx.Var.create("/pedidos?search=") + F.titulo,
+                ruta=F.ver_pedidos,
                 clase="con-tabla",
             ),
         ),

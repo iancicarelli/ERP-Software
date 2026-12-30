@@ -22,7 +22,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { tipoDePago } from '../webpay/transbank';
 import { asociarCobro, estadoDeCobro, filtroEstadoDeCobro, sugerirPedidos } from './asociar';
 import { AsociarDto, PagoCreateDto } from './cobro.dto';
-import { pedidoPorCobrar, recalcularPedido } from './saldos';
+import { bloquearPedidos, pedidoPorCobrar, recalcularPedido } from './saldos';
 
 const INCLUDE = {
   cliente: { select: { nombre: true, rut: true } },
@@ -182,10 +182,13 @@ export class PagosService {
         (ruts) => tx.cliente.findMany({ where: { rut: { in: ruts } }, select: { id: true, rut: true } }),
         items.map((item) => item.cliente_rut),
       );
+      // Bloqueados antes de leerlos: a la vez, alguien puede estar asociándolos.
+      const folios = items.map((i) => i.folio_number);
+      await tx.$queryRaw`SELECT id FROM pagos WHERE folio_number = ANY(${folios}) ORDER BY id FOR UPDATE`;
       const previos = new Map(
         (
           await tx.pago.findMany({
-            where: { folio_number: { in: items.map((i) => i.folio_number) } },
+            where: { folio_number: { in: folios } },
             select: { document_type: true, folio_number: true, cliente_id: true, pedido_id: true, credit: true, webpay: true },
           })
         ).map((fila) => [clave(fila), fila]),
@@ -224,6 +227,7 @@ export class PagosService {
           update: datos,
         });
       }
+      await bloquearPedidos(tx, pedidos);
       for (const id of pedidos) await recalcularPedido(tx, id);
 
       return { recibidos: recibidos.length, creados: items.length - actualizados, actualizados, sin_cliente };

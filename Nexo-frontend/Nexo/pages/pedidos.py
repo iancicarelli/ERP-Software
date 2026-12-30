@@ -202,7 +202,7 @@ class FichaPedido(Ficha, Sesion):
 
         tel = d["cliente_tel"]
         self.datos = [
-            Dato("Cliente", d["cliente_str"], f"/clientes/{d['cliente']}" if self.rol != "bodega" else ""),
+            Dato("Cliente", d["cliente_str"], self._si_puede(f"/clientes/{d['cliente']}")),
             Dato("RUT", d["cliente_rut"]),
             Dato("Teléfono", tel or "Sin teléfono", f"tel:{tel.replace(' ', '')}" if tel else ""),
             Dato("Vendedor", d["vendedor_str"] or "Sin vendedor"),
@@ -215,13 +215,13 @@ class FichaPedido(Ficha, Sesion):
         ]
         if activo:
             self.entrega += [
-                Dato("Despacho", f"{x['guia']}, {DESPACHO[x['estado']][0].lower()}", f"/despachos/{x['id']}"),
+                Dato("Despacho", f"{x['guia']}, {DESPACHO[x['estado']][0].lower()}", self._si_puede(f"/despachos/{x['id']}")),
                 Dato("Repartidor", x["repartidor"] or "Sin repartidor"),
                 Dato("Programado", f"{fecha(x['fecha'])} {x['hora'] or ''}".strip()),
             ]
         elif d["devuelto"]:
             # Ahí está escrito por qué no se pudo entregar.
-            self.entrega.append(Dato("Despacho", f"{x['guia']}, ver el motivo", f"/despachos/{x['id']}"))
+            self.entrega.append(Dato("Despacho", f"{x['guia']}, ver el motivo", self._si_puede(f"/despachos/{x['id']}")))
         self.cuentas = [Dato("Total", pesos(d["total"]))]
         if d["pago"]:
             self.cuentas += [
@@ -236,7 +236,7 @@ class FichaPedido(Ficha, Sesion):
                 n["id"],
                 "",
                 [
-                    texto(n["producto_str"], n["codigo"], f"/productos/{n['producto']}" if self.rol != "finanzas" else ""),
+                    texto(n["producto_str"], n["codigo"], self._si_puede(f"/productos/{n['producto']}")),
                     cantidad(n["cantidad"], UNIDAD[n["unidad"]]),
                     monto(n["precio"]),
                     monto(n["subtotal"]),

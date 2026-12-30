@@ -36,7 +36,7 @@ export function traducirErrorDePrisma(error: unknown): unknown {
   return error;
 }
 
-/** Borrado que otra tabla impide: 409 con el motivo, en lugar de 500. */
+/** Borrado que otra tabla impide: 409 con el motivo. Si alguien lo borró antes, 404. */
 export async function borrarOExplicar(borrar: Promise<unknown>, motivo: string): Promise<void> {
   try {
     await borrar;
@@ -47,6 +47,6 @@ export async function borrarOExplicar(borrar: Promise<unknown>, motivo: string):
     ) {
       throw new ConflictException(motivo);
     }
-    throw error;
+    throw traducirErrorDePrisma(error);
   }
 }

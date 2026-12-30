@@ -18,13 +18,17 @@ import { normalizarRut } from './rut';
 
 /**
  * Los campos que se repiten en todos los DTO, con el mismo mensaje en todos.
- * Un campo opcional acepta también `null`.
+ * Un campo opcional acepta también `null`. En un número o una lista de valores
+ * equivale a no mandarlo: esas columnas no admiten nulos.
  */
 interface Opciones {
   opcional?: boolean;
 }
 
 const siOpcional = (opcional?: boolean) => (opcional ? [IsOptional()] : []);
+
+const nuloEsAusente = () =>
+  Transform(({ value }: { value: unknown }) => (value === null ? undefined : value));
 
 /** Texto sin espacios en los bordes. Obligatorio salvo `opcional`. */
 export function Texto(maximo: number, { opcional }: Opciones = {}): PropertyDecorator {
@@ -64,7 +68,7 @@ export function Entero(
   { opcional, mensaje }: Opciones & { mensaje?: string } = {},
 ): PropertyDecorator {
   return applyDecorators(
-    ...siOpcional(opcional),
+    ...(opcional ? [nuloEsAusente(), IsOptional()] : []),
     IsEntero({ message: 'Debe ser un número entero.' }),
     Min(minimo, { message: mensaje ?? `Debe ser ${minimo} o más.` }),
   );
@@ -100,7 +104,7 @@ export function UnoDe(
   { opcional }: Opciones = {},
 ): PropertyDecorator {
   return applyDecorators(
-    ...siOpcional(opcional),
+    ...(opcional ? [nuloEsAusente(), IsOptional()] : []),
     IsIn(valores, { message: `Debe ser uno de: ${valores.join(', ')}.` }),
   );
 }

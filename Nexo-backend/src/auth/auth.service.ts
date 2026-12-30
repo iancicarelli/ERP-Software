@@ -80,7 +80,8 @@ export class AuthService {
     // Un usuario desactivado se trata igual que una credencial mala: no se le
     // dice al que prueba contraseñas que acertó pero la cuenta está apagada.
     if (!usuario || !valido || !usuario.is_active) {
-      this.logger.warn(`Login fallido para "${username}"`);
+      // Sin caracteres de control: con un salto de línea se podría inventar otra entrada.
+      this.logger.warn(`Login fallido para "${username.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')}"`);
       throw new UnauthorizedException(
         'No se encontró una cuenta activa con las credenciales proporcionadas.',
       );

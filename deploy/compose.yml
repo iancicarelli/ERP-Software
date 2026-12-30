@@ -44,7 +44,7 @@ services:
       PORT: 3001
       DATABASE_URL: postgresql://${POSTGRES_USER:-nexo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-nexo}?schema=public
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en deploy/.env}
-      AUTH_MODE: ${AUTH_MODE:-demo}
+      AUTH_MODE: ${AUTH_MODE:?Falta AUTH_MODE en deploy/.env. Usa demo o strict}
       DASHBOARD_TIMEZONE: ${DASHBOARD_TIMEZONE:-America/Santiago}
       # Pago en línea: `apagado`, `integracion` (pruebas, sin dinero real) o
       # `produccion`. Transbank devuelve al cliente a URL_PUBLICA.

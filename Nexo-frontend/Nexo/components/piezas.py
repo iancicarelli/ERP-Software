@@ -104,9 +104,10 @@ def caja(titulo: str, *hijos, ruta="", ver="Ver todo", extra=None, clase: str = 
             rx.el.h2(titulo),
             extra
             if extra is not None
-            else enlace(ver, ruta=ruta, class_name="ver", custom_attrs={"aria-label": f"{ver}: {titulo}"})
-            if isinstance(ruta, rx.Var) or ruta
-            else rx.fragment(),
+            else rx.cond(
+                ruta != "",
+                enlace(ver, ruta=ruta, class_name="ver", custom_attrs={"aria-label": f"{ver}: {titulo}"}),
+            ),
         ),
         *hijos,
         class_name=f"caja {clase}".strip(),

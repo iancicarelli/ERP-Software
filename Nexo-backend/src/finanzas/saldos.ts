@@ -2,19 +2,36 @@ import { BadRequestException } from '@nestjs/common';
 import { EstadoWebpay, Prisma } from '@prisma/client';
 
 import { INT4_MAX } from '../common/enteros';
+import { texto } from '../common/import/coercion';
 
 /**
  * El único lugar que escribe `pedidos.pagado` y `compras.pagado`. Siempre se
  * vuelve a sumar desde los pagos: así no puede quedar desfasado.
  */
 
+/** Así se guarda siempre un rechazo, y así lo busca todo lo que suma. */
+export const RECHAZADA = 'Rechazada';
+
+/** El estado que informa el banco, con el rechazo escrito siempre igual. */
+export function estadoDelBanco(valor: string | null | undefined): string | null {
+  const estado = texto(valor);
+  return estado?.toLowerCase() === 'rechazada' ? RECHAZADA : estado;
+}
+
 /** Una transferencia rechazada no es plata recibida. `not` excluiría los `null`. */
 export const TRANSFERENCIA_VALIDA = {
-  OR: [{ estado: null }, { estado: { not: 'Rechazada' } }],
+  OR: [{ estado: null }, { estado: { not: RECHAZADA } }],
 } satisfies Prisma.TransferenciaWhereInput;
 
 /** Pedidos que se cobran: ni borradores ni anulados. */
 export const PEDIDOS_VIGENTES = ['confirmado', 'preparado', 'despachado', 'entregado'] as const;
+
+/** Siempre en orden de número, para que dos operaciones no se traben entre sí. */
+export async function bloquearPedidos(tx: Prisma.TransactionClient, ids: Iterable<number | null | undefined>): Promise<void> {
+  const numeros = [...ids].filter((id): id is number => typeof id === 'number');
+  if (numeros.length === 0) return;
+  await tx.$queryRaw`SELECT id FROM pedidos WHERE id = ANY(${numeros}) ORDER BY id FOR UPDATE`;
+}
 
 export async function recalcularPedido(tx: Prisma.TransactionClient, id: number): Promise<void> {
   await tx.$queryRaw`SELECT id FROM pedidos WHERE id = ${id} FOR UPDATE`;

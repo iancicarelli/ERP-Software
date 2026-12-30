@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { hoy, esFechaReal, sumarDias } from '../common';
+import { ANIOS_CONSULTABLES, esConsultable, hoy, esFechaReal, sumarDias } from '../common';
 
 /** `hasta` es exclusivo: el primer día que ya no entra. */
 export interface Periodo {
@@ -13,11 +13,17 @@ export interface Comparacion {
   anterior: Periodo;
 }
 
+/** Lo más largo que se puede pedir de una vez. */
+const MAX_ANIOS = 5;
+
 export const PERIODOS = ['mes', 'mes_anterior', 'trimestre', 'anio'] as const;
 export type NombreDePeriodo = (typeof PERIODOS)[number];
 
 const mes = (fecha: Date, meses = 0): Date =>
   new Date(Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth() + meses, 1));
+
+const enAnios = (fecha: Date, anios: number): Date =>
+  new Date(Date.UTC(fecha.getUTCFullYear() + anios, fecha.getUTCMonth(), fecha.getUTCDate()));
 
 /**
  * El período pedido y el anterior con el que se compara.
@@ -35,9 +41,15 @@ export function calcularPeriodo(
     if (!esFechaReal(desde) || !esFechaReal(hasta) || desde.length !== 10 || hasta.length !== 10) {
       throw new BadRequestException({ desde: ['Indica las dos fechas, con formato AAAA-MM-DD.'] });
     }
+    for (const [campo, valor] of Object.entries({ desde, hasta })) {
+      if (!esConsultable(new Date(valor))) throw new BadRequestException({ [campo]: [ANIOS_CONSULTABLES] });
+    }
     const actual = { desde: new Date(desde), hasta: sumarDias(new Date(hasta), 1) };
     const dias = Math.round((actual.hasta.getTime() - actual.desde.getTime()) / 86_400_000);
     if (dias < 1) throw new BadRequestException({ hasta: ['Debe ser igual o posterior a la fecha de inicio.'] });
+    if (actual.hasta > enAnios(actual.desde, MAX_ANIOS)) {
+      throw new BadRequestException({ hasta: [`Elige un período de ${MAX_ANIOS} años o menos.`] });
+    }
     return { actual, anterior: { desde: sumarDias(actual.desde, -dias), hasta: actual.desde } };
   }
 
@@ -62,6 +74,6 @@ export function calcularPeriodo(
   };
 }
 
-/** Variación en porcentaje, con un decimal. `null` si antes no había nada. */
+/** Variación en porcentaje, con un decimal. `null` si antes no había nada o hubo pérdida. */
 export const variacion = (actual: number, anterior: number): number | null =>
-  anterior === 0 ? null : Math.round(((actual - anterior) / anterior) * 1000) / 10;
+  anterior <= 0 ? null : Math.round(((actual - anterior) / anterior) * 1000) / 10;

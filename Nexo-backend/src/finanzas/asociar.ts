@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { AsociarDto } from './cobro.dto';
-import { pedidoPorCobrar, PEDIDOS_VIGENTES, recalcularPedido } from './saldos';
+import { bloquearPedidos, pedidoPorCobrar, PEDIDOS_VIGENTES, recalcularPedido } from './saldos';
 
 /** Lo que tienen en común un pago y una transferencia al asociarlos. */
 interface Cobro {
@@ -33,6 +33,7 @@ export async function asociarCobro(
     throw new BadRequestException({ pedido: ['Una transferencia rechazada no paga un pedido.'] });
   }
 
+  await bloquearPedidos(tx, [cobro.pedido_id, dto.pedido]);
   let { cliente_id, pedido_id } = cobro;
   if (dto.pedido === null) pedido_id = null;
 

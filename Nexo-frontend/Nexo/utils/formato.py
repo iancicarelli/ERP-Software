@@ -26,7 +26,7 @@ def pesos_corto(valor) -> str:
     """"$15,4 M" para gráficos y cifras grandes."""
     n = valor or 0
     if abs(n) >= 1_000_000:
-        return f"${n / 1_000_000:.1f} M".replace(".", ",")
+        return f"{'-' if n < 0 else ''}${abs(n) / 1_000_000:.1f} M".replace(".", ",")
     return pesos(n)
 
 

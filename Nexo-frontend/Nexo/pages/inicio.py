@@ -1,5 +1,6 @@
 """La mesa de trabajo: qué falta hoy, según el rol."""
 from datetime import datetime
+from urllib.parse import quote
 
 import reflex as rx
 
@@ -107,7 +108,7 @@ class Inicio(Sesion):
             Item(
                 x["nombre"],
                 x["folio"],
-                f"/finanzas/{x['tipo']}?search={x['folio']}",
+                f"/finanzas/{x['tipo']}?search={quote(x['folio'], safe='')}",
                 dato=pesos(x["monto"]),
                 nota=fecha(x["fecha"]),
             )

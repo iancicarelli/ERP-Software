@@ -155,6 +155,9 @@ class FichaProducto(Ficha, Sesion):
                 Fila(m["id"], "", list(celdas_de_movimiento(m, con_producto=False).values()))
                 for m in r.datos["results"]
             ]
+            for fila in self.movimientos:
+                for celda in fila.celdas:
+                    celda.ruta = self._si_puede(celda.ruta)
         return r.salida
 
 

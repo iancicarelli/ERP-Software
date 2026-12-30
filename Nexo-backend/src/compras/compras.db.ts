@@ -223,4 +223,66 @@ describe('compras, recepción e inventario', () => {
     expect((await pagar(sumarDias(hoy(), 1))).body.fecha).toHaveLength(1);
     expect((await pagar(hoy())).status).toBe(201);
   });
+
+  it('G12: un producto desactivado no se compra, pero lo enviado sigue su curso', async () => {
+    const [borrador, enviada] = [await nueva(5), await nueva(5)];
+    await accion(enviada.id, 'enviar');
+    await e.prisma.producto.update({ where: { id: d.taladro.id }, data: { activo: false } });
+    const cuerpo = { proveedor: d.proveedor.id, lineas: [{ producto: d.taladro.id, cantidad: 1, costo: 100 }] };
+    const respuestas = [
+      await e.como.admin('POST', '/compras/', cuerpo),
+      await e.como.admin('PUT', `/compras/${borrador.id}/`, cuerpo),
+      await accion(borrador.id, 'enviar'),
+    ];
+    const recepcion = await e.como.bodega('POST', `/compras/${enviada.id}/recepciones/`, {
+      lineas: [{ linea: enviada.lineas[0].id, cantidad: 5 }],
+    });
+    await e.prisma.producto.update({ where: { id: d.taladro.id }, data: { activo: true } });
+    for (const r of respuestas) {
+      expect(r.status).toBe(400);
+      expect(JSON.stringify(r.body)).toContain('Producto TAL está desactivado');
+    }
+    expect(recepcion.status).toBe(201);
+  });
+
+  it('G15: las métricas de bodega cortan por el día de Chile, no por el de UTC', async () => {
+    const bodega = async (desde: string, hasta: string) =>
+      (await e.como.admin('GET', `/metricas/bodega/?desde=${desde}&hasta=${hasta}`)).body;
+    const compra = await nueva(4, 1000);
+    await accion(compra.id, 'enviar');
+    await e.como.bodega('POST', `/compras/${compra.id}/recepciones/`, { lineas: [{ linea: compra.lineas[0].id, cantidad: 4 }] });
+    // 30 de noviembre, 22:30 en Chile.
+    const fecha = new Date('2021-12-01T01:30:00Z');
+    await e.prisma.movimientoStock.updateMany({ where: { compra_id: compra.id }, data: { fecha } });
+    await e.prisma.recepcion.updateMany({ where: { compra_id: compra.id }, data: { fecha } });
+
+    const noviembre = await bodega('2021-11-01', '2021-11-30');
+    expect(noviembre.movimientos).toEqual([{ tipo: 'entrada', cantidad: 4, veces: 1 }]);
+    expect(noviembre.proveedores).toEqual([{ nombre: 'Proveedor Norte', ventas: 4000, cantidad: 4 }]);
+    const diciembre = await bodega('2021-12-01', '2021-12-31');
+    expect([diciembre.movimientos, diciembre.proveedores]).toEqual([[], []]);
+  });
+
+  it('G16: el valor por categoría suma lo mismo que el total de la bodega', async () => {
+    await e.prisma.producto.create({
+      data: { codigo: 'FUERA', nombre: 'Fuera de catálogo', categoria_id: d.categoria.id, precio: 9, costo: 7000, stock: 3, activo: false },
+    });
+    const { body } = await e.como.admin('GET', '/metricas/bodega/');
+    const suma = body.categorias.reduce((total: number, c: { ventas: number }) => total + c.ventas, 0);
+    expect(suma).toBe(body.al_costo);
+  });
+
+  it('G22: bodega no puede averiguar qué compras se deben', async () => {
+    const compra = await nueva(1, 1000);
+    await accion(compra.id, 'enviar');
+    const ver = async (rol: 'bodega' | 'finanzas', valor: string) => [
+      (await e.como[rol]('GET', `/compras/?por_pagar=${valor}`)).body.count,
+      (await e.como[rol]('GET', `/compras/all-ids/?por_pagar=${valor}`)).body.ids.length,
+    ];
+    const todas = await e.prisma.compra.count();
+    for (const valor of ['true', 'false']) expect(await ver('bodega', valor)).toEqual([todas, todas]);
+    const [deben, ids] = await ver('finanzas', 'true');
+    expect(deben).toBe(ids);
+    expect(deben).toBeLessThan(todas);
+  });
 });

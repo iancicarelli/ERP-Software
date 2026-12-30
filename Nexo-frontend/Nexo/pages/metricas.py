@@ -619,7 +619,7 @@ def bodega() -> rx.Component:
             "g3",
             _ranking("Valor en bodega por categoría", "categorias", "Unidades", valor="Al costo"),
             _ranking("Recibido por proveedor", "proveedores", "Unidades", valor="Al costo"),
-            _ranking("Movimientos del período", "movimientos", "Veces", "/productos/inventario", valor="Unidades"),
+            _ranking("Movimientos del período", "movimientos", "Veces", rx.cond(M.es_admin, "/productos/inventario", ""), valor="Unidades"),
         ),
     )
 

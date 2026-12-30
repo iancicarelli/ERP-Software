@@ -124,11 +124,13 @@ export class ComprasService {
         throw new BadRequestException({ detail: 'Esta compra ya se envió o está anulada.' });
       }
       const { condicion_pago } = await proveedorActivo(tx, compra.proveedor_id);
-      const sinCosto = await tx.lineaCompra.findMany({
-        where: { compra_id: id, costo: 0 },
+      const lineas = await tx.lineaCompra.findMany({
+        where: { compra_id: id },
         include: { producto: true },
         orderBy: { id: 'asc' },
       });
+      productosActivos(lineas.map((l) => l.producto));
+      const sinCosto = lineas.filter((l) => l.costo === 0);
       if (sinCosto.length > 0) {
         throw new BadRequestException({
           detail: `Falta el costo de ${sinCosto.map((l) => l.producto.nombre).join(', ')}. Complétalo antes de enviar.`,
@@ -258,6 +260,7 @@ export class ComprasService {
     const lineas = pedidas.map(({ producto, cantidad, costo }) => {
       const actual = productos.get(producto);
       if (!actual) throw new BadRequestException({ lineas: ['Uno de los productos no existe.'] });
+      productosActivos([actual]);
       if (veCostos(usuario) && costo === 0) {
         throw new BadRequestException({ lineas: [`${actual.nombre}: el costo debe ser mayor que cero.`] });
       }
@@ -286,6 +289,12 @@ export class ComprasService {
       throw traducirErrorDePrisma(error);
     }
   }
+}
+
+/** Los que ya no se compran ni se venden, por su nombre. */
+export function productosActivos(productos: { nombre: string; activo: boolean }[]): void {
+  const fuera = productos.filter((p) => !p.activo).map((p) => `${p.nombre} está desactivado.`);
+  if (fuera.length > 0) throw new BadRequestException({ lineas: fuera });
 }
 
 /** A un proveedor desactivado no se le compra. Lo ya enviado sigue su curso. */

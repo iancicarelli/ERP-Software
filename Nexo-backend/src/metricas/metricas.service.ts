@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { hoy, soloFecha, sumarDias } from '../common';
+import { hoy, inicioDelDia, soloFecha, sumarDias } from '../common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Comparacion, Periodo, variacion } from './periodo';
 
@@ -96,6 +96,8 @@ export class MetricasService {
   }
 
   async bodega({ actual, anterior }: Comparacion) {
+    // Estas dos tablas guardan un instante: el día se corta en hora de Chile.
+    const [desde, hasta] = [inicioDelDia(actual.desde), inicioDelDia(actual.hasta)];
     const [[stock], movimientos, categorias, recibido, reponer] = await Promise.all([
       this.prisma.$queryRaw<{ al_costo: number; unidades: number; productos: number; agotados: number }[]>`
         SELECT coalesce(sum(stock::float8 * costo), 0)::float8 AS al_costo,
@@ -106,18 +108,18 @@ export class MetricasService {
         SELECT CASE WHEN tipo = 'entrada' AND pedido_id IS NOT NULL THEN 'devolucion' ELSE tipo::text END AS tipo,
                sum(cantidad)::float8 AS cantidad, count(*)::int AS veces
         FROM movimientos_stock
-        WHERE fecha >= ${actual.desde} AND fecha < ${actual.hasta} GROUP BY 1 ORDER BY 1`,
+        WHERE fecha >= ${desde} AND fecha < ${hasta} GROUP BY 1 ORDER BY 1`,
       this.prisma.$queryRaw<Fila[]>`
         SELECT k.nombre, sum(x.stock::float8 * x.costo)::float8 AS ventas, sum(x.stock)::float8 AS cantidad
         FROM productos x JOIN categorias k ON k.id = x.categoria_id
-        WHERE x.stock > 0 GROUP BY 1 ORDER BY 2 DESC`,
+        WHERE x.activo AND x.stock > 0 GROUP BY 1 ORDER BY 2 DESC`,
       this.prisma.$queryRaw<Fila[]>`
         SELECT v.nombre, sum(lr.cantidad::float8 * l.costo)::float8 AS ventas, sum(lr.cantidad)::float8 AS cantidad
         FROM lineas_recepcion lr
         JOIN recepciones r ON r.id = lr.recepcion_id
         JOIN lineas_compra l ON l.id = lr.linea_compra_id
         JOIN compras c ON c.id = r.compra_id JOIN proveedores v ON v.id = c.proveedor_id
-        WHERE r.fecha >= ${actual.desde} AND r.fecha < ${actual.hasta} GROUP BY 1 ORDER BY 2 DESC LIMIT ${TOP}`,
+        WHERE r.fecha >= ${desde} AND r.fecha < ${hasta} GROUP BY 1 ORDER BY 2 DESC LIMIT ${TOP}`,
       this.prisma.producto.count({
         where: {
           activo: true,

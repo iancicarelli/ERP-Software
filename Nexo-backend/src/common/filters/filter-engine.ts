@@ -1,5 +1,7 @@
+import { BadRequestException } from '@nestjs/common';
+
 import { INT4_MAX, INT4_MIN, SMALLINT_MAX, SMALLINT_MIN } from '../enteros';
-import { inicioDelDia } from '../fechas';
+import { ANIOS_CONSULTABLES, esConsultable, inicioDelDia, sumarDias } from '../fechas';
 import { fragmentosDeRut } from '../rut';
 import {
   CountFilterRequest,
@@ -29,6 +31,9 @@ import {
  * consulta sigue sin ese filtro. Es lo que hace django-filter, que es contra
  * lo que está escrito el frontend. No se devuelve 400: un listado no debería
  * romperse porque el usuario tipeó una letra en un campo numérico.
+ *
+ * Una fecha bien escrita pero fuera de los años 2000 a 2100 sí es un 400: con
+ * ella la base falla, y descartarla traería la tabla entera.
  *
  * Un entero bien escrito pero que no entra en la columna es otro caso: no hay
  * fila que pueda tenerlo, así que el filtro se aplica y no trae NINGUNA.
@@ -89,16 +94,19 @@ export class FilterEngine {
         }
 
         case 'daterange': {
-          const dia = (valor: unknown): unknown => {
-            const fecha = castOne(firstValue(valor), 'date') as Date | undefined;
+          const dia = (parametro: string, ultimo = 0): unknown => {
+            const fecha = castOne(firstValue(query[parametro]), 'date') as Date | undefined;
+            if (fecha && !esConsultable(sumarDias(fecha, -ultimo))) {
+              throw new BadRequestException({ [parametro]: [ANIOS_CONSULTABLES] });
+            }
             return fecha && def.instante ? inicioDelDia(fecha) : fecha;
           };
-          const after = dia(query[`${key}_after`]);
+          const after = dia(`${key}_after`);
           if (after !== undefined) {
             clauses.push(nest(def.field, { gte: after }, def.scope));
           }
           // Límite superior EXCLUSIVO — ver DateRangeFilterDef.
-          const before = dia(query[`${key}_before`]);
+          const before = dia(`${key}_before`, 1);
           if (before !== undefined) {
             clauses.push(nest(def.field, { lt: before }, def.scope));
           }

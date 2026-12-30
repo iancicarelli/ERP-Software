@@ -68,6 +68,8 @@ export const envValidationSchema = Joi.object({
   // `integracion` es el ambiente de pruebas de Transbank: la API es la real y el
   // dinero no. Usa las credenciales públicas de Transbank, así que no pide nada.
   // `produccion` cobra de verdad: exige las propias y nunca va con la demo.
+  // Una empresa en producción no puede quedar en `integracion`: cualquiera
+  // pagaría sus pedidos con una tarjeta de prueba.
   WEBPAY_AMBIENTE: Joi.string()
     .empty('')
     .valid('apagado', 'integracion', 'produccion')
@@ -75,6 +77,14 @@ export const envValidationSchema = Joi.object({
     .when('AUTH_MODE', {
       is: 'demo',
       then: Joi.invalid('produccion').messages({ 'any.invalid': 'La demo no admite WEBPAY_AMBIENTE=produccion.' }),
+      otherwise: Joi.when('NODE_ENV', {
+        is: 'production',
+        then: Joi.invalid('integracion').messages({
+          'any.invalid':
+            'WEBPAY_AMBIENTE=integracion es de pruebas: con AUTH_MODE=strict, los pedidos quedarían pagados ' +
+            'sin que entre dinero. Usa "apagado", o "produccion" con credenciales propias.',
+        }),
+      }),
     }),
   WEBPAY_CODIGO_COMERCIO: Joi.string().empty('').when('WEBPAY_AMBIENTE', {
     is: 'produccion',

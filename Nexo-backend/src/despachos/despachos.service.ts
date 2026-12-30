@@ -206,7 +206,10 @@ export class DespachosService {
     if (!previo) throw new NotFoundException('No encontrado.');
     await bloquearPedido(tx, previo.pedido_id);
     await tx.$queryRaw`SELECT id FROM despachos WHERE id = ${id} FOR UPDATE`;
-    return tx.despacho.findUniqueOrThrow({ where: { id } });
+    // Otra vez con el alcance: mientras esperaba, pudo pasar a otro repartidor.
+    const despacho = await tx.despacho.findFirst({ where });
+    if (!despacho) throw new NotFoundException('No encontrado.');
+    return despacho;
   }
 
   private async enTransaccion<T>(operacion: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {

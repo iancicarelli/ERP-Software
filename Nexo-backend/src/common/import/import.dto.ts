@@ -1,5 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -58,6 +58,16 @@ export const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const MENSAJE_FECHA =
   'Debe ser una fecha que exista, con el formato YYYY-MM-DD.';
 
+/** Sin espacios en los bordes: " GM3 " y "GM3" son el mismo registro. */
+function ClaveNatural(maximo: number): PropertyDecorator {
+  return applyDecorators(
+    Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value)),
+    IsString({ message: 'Este campo debe ser texto.' }),
+    MaxLength(maximo, { message: `No puede tener más de ${maximo} caracteres.` }),
+    Matches(/\S/, { message: 'La clave natural no puede estar vacía.' }),
+  );
+}
+
 /** Con el formato exacto y que exista en el calendario. */
 function IsFechaDeIngesta(): PropertyDecorator {
   return applyDecorators(
@@ -85,14 +95,14 @@ export abstract class FilaConClienteDto {
 
 export class ImportPagoDto extends FilaConClienteDto {
   // ── Clave natural ─────────────────────────────────────────────────────────
-  @IsString({ message: 'Este campo debe ser texto.' })
-  @MaxLength(40, { message: 'No puede tener más de 40 caracteres.' })
-  @Matches(/\S/, { message: 'La clave natural no puede estar vacía.' })
+  /** `RECIBO` es el de los pagos escritos a mano en Nexo: un archivo los pisaría. */
+  @ClaveNatural(40)
+  @Matches(/^(?!recibo$)/i, {
+    message: 'RECIBO está reservado para los pagos registrados a mano en Nexo: no se importan.',
+  })
   document_type: string;
 
-  @IsString({ message: 'Este campo debe ser texto.' })
-  @MaxLength(40, { message: 'No puede tener más de 40 caracteres.' })
-  @Matches(/\S/, { message: 'La clave natural no puede estar vacía.' })
+  @ClaveNatural(40)
   folio_number: string;
 
   // ── Datos del pago ────────────────────────────────────────────────────────
@@ -138,9 +148,7 @@ export class ImportPagoDto extends FilaConClienteDto {
 
 export class ImportTransferenciaDto extends FilaConClienteDto {
   // ── Clave natural ─────────────────────────────────────────────────────────
-  @IsString({ message: 'Este campo debe ser texto.' })
-  @MaxLength(80, { message: 'No puede tener más de 80 caracteres.' })
-  @Matches(/\S/, { message: 'La clave natural no puede estar vacía.' })
+  @ClaveNatural(80)
   codigo_transferencia: string;
 
   // ── Datos de la transferencia ─────────────────────────────────────────────

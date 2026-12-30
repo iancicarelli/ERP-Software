@@ -368,11 +368,12 @@ class FichaDespacho(Ficha, Sesion):
         self.bajada = f"{d['cliente_str']}, pedido {d['pedido']}"
         self.situacion = celda_de_estado(d)
         self.tel, self.mapa = enlace_tel(d["cliente_tel"]), enlace_mapa(d)
-        self.sale = mueve and e == "programado"
+        falta_preparar = e == "programado" and d["pedido_estado"] == "confirmado"
+        self.sale = mueve and e == "programado" and not falta_preparar
         self.llega = mueve and e == "en_ruta"
         self.reprograma = self.en_bodega and e in ("programado", "no_entregado")
         self.devuelve = self.en_bodega and e == "no_entregado"
-        self.aviso = ""
+        self.aviso = "Falta prepararlo en bodega." if falta_preparar else ""
         if e == "no_entregado":
             self.aviso = "No se pudo entregar. " + (
                 "Reprográmalo o devuélvelo a bodega." if self.en_bodega else "Bodega tiene que reprogramarlo o recibirlo de vuelta."

@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 /**
  * Cuerpos de los tres endpoints de `/api/token/*` (ROADMAP §3.3).
@@ -12,10 +12,12 @@ import { IsNotEmpty, IsString } from 'class-validator';
 export class TokenObtainDto {
   @IsString({ message: 'Este campo debe ser un texto.' })
   @IsNotEmpty({ message: 'Este campo es obligatorio.' })
+  @MaxLength(150, { message: 'Máximo 150 caracteres.' })
   username: string;
 
   @IsString({ message: 'Este campo debe ser un texto.' })
   @IsNotEmpty({ message: 'Este campo es obligatorio.' })
+  @MaxLength(200, { message: 'Máximo 200 caracteres.' })
   password: string;
 }
 

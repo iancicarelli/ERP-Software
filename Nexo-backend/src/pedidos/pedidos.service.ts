@@ -16,7 +16,7 @@ import {
   traducirErrorDePrisma,
   vacioANull,
 } from '../common';
-import { estadoDePago, unicas } from '../compras/compras.service';
+import { estadoDePago, productosActivos, unicas } from '../compras/compras.service';
 import { numeroDeGuia } from '../despachos/guia';
 import { bloquearCobros, cobrosEnCurso, PEDIDOS_VIGENTES, soltarCobros, totalValido, TRANSFERENCIA_VALIDA, WEBPAY_EN_CURSO } from '../finanzas/saldos';
 import { bloquearProductos, reservar } from '../inventario/stock';
@@ -131,9 +131,14 @@ export class PedidosService {
       exigirPaso(pedido.estado, 'confirmado');
       const { condicion_pago } = await clienteActivo(tx, pedido.cliente_id);
 
+      if (pedido.direccion_id) {
+        direccionEnUso(await tx.direccion.findUniqueOrThrow({ where: { id: pedido.direccion_id } }));
+      }
+
       const lineas = await tx.lineaPedido.findMany({ where: { pedido_id: id } });
-      await reservar(tx, lineas, 1);
       const productos = await bloquearProductos(tx, lineas.map((l) => l.producto_id));
+      productosActivos([...productos.values()]);
+      await reservar(tx, lineas, 1);
       for (const linea of lineas) {
         await tx.lineaPedido.update({
           where: { id: linea.id },
@@ -246,9 +251,7 @@ export class PedidosService {
     const lineas = pedidas.map(({ producto, cantidad, precio }) => {
       const actual = productos.get(producto);
       if (!actual) throw new BadRequestException({ lineas: ['Uno de los productos no existe.'] });
-      if (!actual.activo) {
-        throw new BadRequestException({ lineas: [`${actual.nombre} está desactivado.`] });
-      }
+      productosActivos([actual]);
       return { producto_id: producto, cantidad, precio: precio ?? actual.precio };
     });
 
@@ -273,6 +276,7 @@ export class PedidosService {
     if (direccion?.cliente_id !== dto.cliente) {
       throw new BadRequestException({ direccion: ['La dirección no pertenece al cliente.'] });
     }
+    direccionEnUso(direccion);
   }
 
   private async enTransaccion<T>(operacion: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -301,9 +305,13 @@ async function clienteActivo(tx: Prisma.TransactionClient, id: number) {
   return cliente;
 }
 
+function direccionEnUso({ direccion, activo }: { direccion: string; activo: boolean }): void {
+  if (!activo) throw new BadRequestException({ direccion: [`${direccion} está en desuso.`] });
+}
+
 const puedeVender = (cuenta: Usuario | null): cuenta is Usuario => !!cuenta?.is_active && VENTAS.includes(cuenta.rol);
 
-async function exigirVendedor(tx: Prisma.TransactionClient, id: number): Promise<void> {
+export async function exigirVendedor(tx: Prisma.TransactionClient, id: number): Promise<void> {
   const cuenta = await tx.usuario.findUnique({ where: { id } });
   if (!puedeVender(cuenta)) {
     throw new BadRequestException({ vendedor: ['Elige un vendedor activo.'] });

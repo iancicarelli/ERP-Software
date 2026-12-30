@@ -391,4 +391,50 @@ describe('del pedido a la entrega', () => {
     await e.prisma.cliente.update({ where: { id: cliente.id }, data: { vendedor_id: null } });
     expect(await crear()).toBe(e.ids.admin);
   });
+
+  it('G5: si el despacho se reasigna mientras el repartidor anterior lo entrega, no se acepta', async () => {
+    const otro = await e.prisma.usuario.create({ data: { username: 'otro-reparto', rol: 'repartidor', password: 'x' } });
+    const id = await nuevo(1);
+    await accion('vendedor', id, 'confirmar');
+    await accion('bodega', id, 'preparar');
+    const { body: despacho } = await e.como.bodega('POST', '/despachos/', { pedido: id, repartidor: e.ids.repartidor, fecha: '2026-12-30' });
+    const ruta = `/despachos/${despacho.id}/accion/`;
+    await e.como.repartidor('POST', ruta, { accion: 'salir' });
+
+    let entrega!: ReturnType<typeof e.anonimo>;
+    await e.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM pedidos WHERE id = ${id} FOR UPDATE`;
+      entrega = e.como.repartidor('POST', ruta, { accion: 'entregar', recibe: 'Marco Leal' });
+      await new Promise((listo) => setTimeout(listo, 700));
+      await tx.despacho.update({ where: { id: despacho.id }, data: { repartidor_id: otro.id } });
+    });
+    expect((await entrega).status).toBe(404);
+    expect(await e.prisma.despacho.findUniqueOrThrow({ where: { id: despacho.id } })).toMatchObject({ estado: 'en_ruta' });
+  });
+
+  it('G12: no se vende hacia una dirección en desuso ni se confirma un producto desactivado', async () => {
+    const enUso = (activo: boolean) => e.prisma.direccion.update({ where: { id: d.direccion.id }, data: { activo } });
+    const crear = () => e.como.vendedor('POST', '/pedidos/', {
+      cliente: d.cliente.id, direccion: d.direccion.id, lineas: [{ producto: d.taladro.id, cantidad: 1 }],
+    });
+    const [borrador, confirmado] = [await nuevo(1), await nuevo(1)];
+    await accion('vendedor', confirmado, 'confirmar');
+
+    await enUso(false);
+    const conDireccion = await crear();
+    const alConfirmar = await accion('vendedor', borrador, 'confirmar');
+    await enUso(true);
+    for (const r of [conDireccion, alConfirmar]) {
+      expect(r.status).toBe(400);
+      expect(r.body.direccion[0]).toContain('Maipú 742');
+    }
+
+    await e.prisma.producto.update({ where: { id: d.taladro.id }, data: { activo: false } });
+    const r = await accion('vendedor', borrador, 'confirmar');
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toContain('Producto TAL está desactivado');
+    expect(await producto(d.taladro.id)).toMatchObject({ reservado: 1 });
+    // Lo ya confirmado sigue su curso.
+    expect((await accion('bodega', confirmado, 'preparar')).status).toBe(200);
+  });
 });

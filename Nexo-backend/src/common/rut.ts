@@ -45,7 +45,8 @@ export function fragmentosDeRut(valor: string): string[] {
   if (!partes) return [valor];
   // "08.291.711-K" se guarda sin el cero.
   if (/^0\d+-/.test(limpio)) {
-    return [...new Set([valor, ...fragmentosDeRut(normalizarRut(valor))])];
+    const sinCeros = partirRut(limpio) ? normalizarRut(limpio) : limpio.replace(/^0+(?=\d)/, '');
+    return [...new Set([valor, ...fragmentosDeRut(sinCeros)])];
   }
 
   const fragmentos = new Set([valor, limpio]);

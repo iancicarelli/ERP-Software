@@ -1,3 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+
 import { hoy, sumarDias } from '../common/fechas';
 import { crearEntorno, datosBase, Entorno } from '../pruebas/entorno';
 import { recalcularPedido } from './saldos';
@@ -257,5 +263,347 @@ describe('clientes, cobranza e importación', () => {
     expect((await e.como.admin('POST', `/pedidos/${id}/enlace-pago/`)).status).toBe(404);
     expect((await e.anonimo('GET', '/pagar/x/')).status).toBe(404);
     expect((await e.anonimo('POST', '/pagar/retorno/', { token_ws: 'x' })).status).toBe(404);
+  });
+
+  const importarPagos = (items: object[]) => e.como.finanzas('POST', '/pagos/import/', { items });
+  const importarTransferencias = (items: object[]) => e.como.finanzas('POST', '/transferencias/import/', { items });
+  const transferenciaDe = (codigo: string) =>
+    e.prisma.transferencia.findUniqueOrThrow({ where: { codigo_transferencia: codigo } });
+  /** Hace `cambio` con esas filas retenidas, mientras `llamar` ya espera por ellas. */
+  const conRetencion = async <T,>(
+    tabla: 'pagos' | 'transferencias' | 'pedidos',
+    ids: number[],
+    llamar: () => Promise<T>,
+    cambio: (tx: Prisma.TransactionClient) => Promise<unknown> = async () => undefined,
+  ): Promise<T> => {
+    let respuesta!: Promise<T>;
+    await e.prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(`SELECT id FROM ${tabla} WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE`, ids);
+      respuesta = llamar();
+      await new Promise((listo) => setTimeout(listo, 700));
+      await cambio(tx);
+    });
+    return respuesta;
+  };
+
+  it.each(['RECIBO', ' recibo '])('G1: un archivo no trae recibos escritos a mano (%s)', async (document_type) => {
+    const id = await pedido(3);
+    const { body: pago } = await pagar(id, 1000);
+    const r = await importarPagos([{ document_type, folio_number: pago.folio, date: '2026-12-01', credit: 9 }]);
+    expect(r.status).toBe(400);
+    expect(r.body['items.0.document_type'][0]).toMatch(/RECIBO/);
+    expect(await e.prisma.pago.findUniqueOrThrow({ where: { id: pago.id } })).toMatchObject({ credit: 1000 });
+  });
+
+  describe('G2: una transferencia rechazada, escrita como venga', () => {
+    it.each(['RECHAZADA', ' rechazada '])('%s no se asocia ni cuenta como cobrada', async (estado) => {
+      const id = await pedido(3);
+      const cobrado = async () => (await e.como.finanzas('GET', '/metricas/finanzas/?desde=2026-11-03&hasta=2026-11-03')).body.cobrado;
+      const antes = await cobrado();
+      const codigo = `G2-${estado.trim()}`;
+      const fila = { codigo_transferencia: codigo, fecha: '2026-11-03', monto: 1000 };
+      await importarTransferencias([{ ...fila, estado }]);
+      const t = await transferenciaDe(codigo);
+      const { body } = await e.como.finanzas('GET', `/transferencias/${t.id}/`);
+      expect(body.estado).toBe('rechazada');
+      expect((await e.como.finanzas('PATCH', `/transferencias/${t.id}/`, { pedido: id })).status).toBe(400);
+      expect(await cobrado()).toBe(antes);
+      const inicio = await e.como.finanzas('GET', '/inicio/');
+      expect(inicio.status).toBe(200);
+      expect(inicio.texto).not.toContain(codigo);
+      // Y si ya estaba asociada, el rechazo devuelve la deuda.
+      await importarTransferencias([{ ...fila, estado: 'Ok' }]);
+      await e.como.finanzas('PATCH', `/transferencias/${t.id}/`, { pedido: id });
+      expect(await ver(id)).toMatchObject({ pagado: 1000 });
+      await importarTransferencias([{ ...fila, estado }]);
+      expect(await ver(id)).toMatchObject({ pagado: 0 });
+    });
+
+    it('la migración corrige lo guardado: rechazos, saldos y claves con espacios', async () => {
+      const id = await pedido(3);
+      await e.prisma.transferencia.createMany({
+        data: [
+          { codigo_transferencia: 'G2-V', fecha: new Date('2026-11-01'), monto: 2000, estado: 'RECHAZADA', pedido_id: id },
+          { codigo_transferencia: 'G2-W', fecha: new Date('2026-11-01'), monto: 500, estado: 'Ok', pedido_id: id },
+          { codigo_transferencia: ' G6-V ', fecha: new Date('2026-11-01'), monto: 1 },
+          { codigo_transferencia: 'G6-X ', fecha: new Date('2026-11-01'), monto: 1 },
+          { codigo_transferencia: 'G6-X', fecha: new Date('2026-11-01'), monto: 2 },
+        ],
+      });
+      await e.prisma.pago.create({
+        data: { document_type: 'BOL ', folio_number: ' G6-P', date: new Date('2026-11-01'), credit: 300, pedido_id: id },
+      });
+      await e.prisma.pedido.update({ where: { id }, data: { pagado: 2800 } });
+
+      const carpeta = join(__dirname, '../../prisma/migrations/20261230230000_normalizar_cobros/migration.sql');
+      for (const sql of readFileSync(carpeta, 'utf8').split(/;\s*$/m)) {
+        if (sql.replace(/^--.*$/gm, '').trim()) await e.prisma.$executeRawUnsafe(sql);
+      }
+
+      expect(await transferenciaDe('G2-V')).toMatchObject({ estado: 'Rechazada', pedido_id: id });
+      expect(await ver(id)).toMatchObject({ pagado: 800, saldo: 2200 });
+      expect(await transferenciaDe('G6-V')).toMatchObject({ monto: 1 });
+      expect(await e.prisma.pago.count({ where: { document_type: 'BOL', folio_number: 'G6-P' } })).toBe(1);
+      // Sin el espacio chocaría con otra: las dos se quedan como estaban.
+      expect(await transferenciaDe('G6-X')).toMatchObject({ monto: 2 });
+      expect(await transferenciaDe('G6-X ')).toMatchObject({ monto: 1 });
+    });
+  });
+
+  it('G3: importar un pago mientras alguien lo asocia no le quita el cliente y recalcula', async () => {
+    const id = await pedido(3);
+    const fila = { document_type: 'BOL', folio_number: 'G3-P', date: '2026-12-01', credit: 1000 };
+    await importarPagos([fila]);
+    const pago = await e.prisma.pago.findFirstOrThrow({ where: { folio_number: 'G3-P' } });
+    const r = await conRetencion('pagos', [pago.id], () => importarPagos([{ ...fila, credit: 700 }]), async (tx) => {
+      await tx.pago.update({ where: { id: pago.id }, data: { cliente_id: d.cliente.id, pedido_id: id } });
+      await recalcularPedido(tx, id);
+    });
+    expect(r.body).toMatchObject({ actualizados: 1, sin_cliente: 0 });
+    expect(await e.prisma.pago.findUniqueOrThrow({ where: { id: pago.id } })).toMatchObject({
+      cliente_id: d.cliente.id, pedido_id: id, credit: 700,
+    });
+    expect(await ver(id)).toMatchObject({ pagado: 700 });
+  });
+
+  it('G3: lo mismo con una transferencia', async () => {
+    const id = await pedido(3);
+    const fila = { codigo_transferencia: 'G3-T', fecha: '2026-12-01', monto: 1000 };
+    await importarTransferencias([fila]);
+    const t = await transferenciaDe('G3-T');
+    await conRetencion('transferencias', [t.id], () => importarTransferencias([{ ...fila, monto: 700 }]), async (tx) => {
+      await tx.transferencia.update({ where: { id: t.id }, data: { cliente_id: d.cliente.id, pedido_id: id } });
+      await recalcularPedido(tx, id);
+    });
+    expect(await transferenciaDe('G3-T')).toMatchObject({ cliente_id: d.cliente.id, pedido_id: id, monto: 700 });
+    expect(await ver(id)).toMatchObject({ pagado: 700 });
+  });
+
+  it('G4: dos cobros que se cruzan entre dos pedidos no se traban', async () => {
+    const [a, b] = [await pedido(3), await pedido(3)];
+    const [x, y] = [(await pagar(a, 1000)).body.id, (await pagar(b, 500)).body.id];
+    const mover = (pago: number, hacia: number) => e.como.finanzas('PATCH', `/pagos/${pago}/`, { pedido: hacia });
+    const r = await conRetencion('pedidos', [a, b], () => Promise.all([mover(x, b), mover(y, a)]));
+    expect(r.map((uno) => uno.status)).toEqual([200, 200]);
+    expect(await ver(a)).toMatchObject({ pagado: 500 });
+    expect(await ver(b)).toMatchObject({ pagado: 1000 });
+  });
+
+  it('G4: dos archivos con los pedidos en distinto orden no se traban', async () => {
+    const [a, b] = [await pedido(3), await pedido(3)];
+    const fila = (folio: string, credit: number) => ({ document_type: 'BOL', folio_number: folio, date: '2026-12-01', credit });
+    await importarPagos(['G4-1', 'G4-2', 'G4-3', 'G4-4'].map((folio) => fila(folio, 100)));
+    for (const [folio, hacia] of [['G4-1', a], ['G4-2', b], ['G4-3', b], ['G4-4', a]] as const) {
+      await e.prisma.pago.updateMany({ where: { folio_number: folio }, data: { pedido_id: hacia } });
+    }
+    const r = await conRetencion('pedidos', [a, b], () =>
+      Promise.all([importarPagos([fila('G4-1', 200), fila('G4-2', 200)]), importarPagos([fila('G4-3', 300), fila('G4-4', 300)])]),
+    );
+    expect(r.map((uno) => uno.status)).toEqual([200, 200]);
+    for (const id of [a, b]) expect(await ver(id)).toMatchObject({ pagado: 500 });
+  });
+
+  it('G6: los espacios en los bordes de la clave no crean otro registro', async () => {
+    const fila = { fecha: '2026-12-01', monto: 1000 };
+    expect((await importarTransferencias([{ ...fila, codigo_transferencia: ' GM3 ' }])).body).toMatchObject({ creados: 1 });
+    expect((await importarTransferencias([{ ...fila, codigo_transferencia: 'GM3' }])).body).toMatchObject({ creados: 0, actualizados: 1 });
+    const pago = { date: '2026-12-01', credit: 1000 };
+    await importarPagos([{ ...pago, document_type: ' BOL', folio_number: 'GM3 ' }]);
+    expect((await importarPagos([{ ...pago, document_type: 'BOL', folio_number: 'GM3' }])).body).toMatchObject({ creados: 0, actualizados: 1 });
+  });
+
+  it.each(['012-', '0012-', '012'])('G7: buscar un pedazo de RUT que empieza en cero (%s) no falla', async (texto) => {
+    expect((await e.como.admin('GET', `/clientes/?search=${texto}`)).status).toBe(200);
+    expect((await e.como.admin('GET', `/proveedores/?search=${texto}`)).status).toBe(200);
+  });
+
+  it('G8: un null en un campo opcional vale lo mismo que no mandarlo', async () => {
+    const cliente = await e.como.vendedor('POST', '/clientes/', {
+      rut: '8-8', nombre: 'Con nulos', tipo: null, giro: null, contacto: null, email: null, tel: null,
+      condicion_pago: null, vendedor: null, notas: null,
+    });
+    expect(cliente.status).toBe(201);
+    const editado = await e.como.vendedor('PUT', `/clientes/${d.cliente.id}/`, {
+      rut: d.cliente.rut, nombre: d.cliente.nombre, tipo: null, condicion_pago: null,
+    });
+    expect(editado.body).toMatchObject({ tipo: 'empresa', condicion_pago: 30 });
+    const proveedor = await e.como.admin('POST', '/proveedores/', {
+      rut: '9-9', nombre: 'Con nulos', giro: null, contacto: null, email: null, tel: null, condicion_pago: null,
+    });
+    expect(proveedor.status).toBe(201);
+    const producto = await e.como.admin('POST', '/productos/', {
+      codigo: 'NULO', nombre: 'Con nulos', categoria: d.categoria.id, unidad: 'unidad', precio: 1,
+      proveedor: null, marca: null, stock_minimo: null,
+    });
+    expect(producto.status).toBe(201);
+    const borrador = await e.como.vendedor('POST', '/pedidos/', {
+      cliente: d.cliente.id, direccion: d.direccion.id, vendedor: null, fecha_comprometida: null, notas: null,
+      lineas: [{ producto: d.taladro.id, cantidad: 1, precio: null }],
+    });
+    expect(borrador.status).toBe(201);
+    const compra = await e.como.admin('POST', '/compras/', {
+      proveedor: d.proveedor.id, fecha_esperada: null, notas: null,
+      lineas: [{ producto: d.taladro.id, cantidad: 1, costo: null }],
+    });
+    expect(compra.status).toBe(201);
+    const direccion = await e.como.vendedor('POST', '/direcciones/', {
+      cliente: cliente.body.id, direccion: 'Prat 9', sector: null, sucursal: null, coordenadas: null,
+    });
+    expect(direccion.status).toBe(201);
+    // Un sí o no, en cambio, se rechaza y dice cuál.
+    for (const [ruta, cuerpo, campo] of [
+      ['/clientes/', { rut: '8-9', nombre: 'x', activo: null }, 'activo'],
+      ['/direcciones/', { cliente: cliente.body.id, direccion: 'x', principal: null }, 'principal'],
+      ['/categorias/', { nombre: 'x', activo: null }, 'activo'],
+    ] as const) {
+      const r = await e.como.admin('POST', ruta, cuerpo);
+      expect([r.status, Object.keys(r.body)]).toEqual([400, [campo]]);
+    }
+  });
+
+  it('G9: borrar lo mismo a la vez responde 404 a los que llegan tarde', async () => {
+    const cliente = await e.prisma.cliente.create({ data: { rut: '10-1', nombre: 'Para borrar' } });
+    const clientes = await Promise.all(Array.from({ length: 6 }, () => e.como.admin('DELETE', `/clientes/${cliente.id}/`)));
+    expect(clientes.map((r) => r.status).sort()).toEqual([204, 404, 404, 404, 404, 404]);
+
+    const { body: compra } = await e.como.admin('POST', '/compras/', {
+      proveedor: d.proveedor.id, lineas: [{ producto: d.taladro.id, cantidad: 1, costo: 500 }],
+    });
+    await e.como.admin('POST', `/compras/${compra.id}/accion/`, { accion: 'enviar' });
+    const { body: pago } = await e.como.admin('POST', '/pagos-proveedores/', {
+      compra: compra.id, monto: 200, medio: 'Efectivo', fecha: '2026-12-01',
+    });
+    const pagos = await Promise.all(Array.from({ length: 6 }, () => e.como.admin('DELETE', `/pagos-proveedores/${pago.id}/`)));
+    expect(pagos.map((r) => r.status).sort()).toEqual([204, 404, 404, 404, 404, 404]);
+  });
+
+  it('G10: las fechas fuera de rango son un 400', async () => {
+    const metricas = (desde: string, hasta: string) => e.como.finanzas('GET', `/metricas/bodega/?desde=${desde}&hasta=${hasta}`);
+    for (const [desde, hasta] of [['0001-01-01', '9999-12-31'], ['1999-12-31', '2000-01-10'], ['2100-12-01', '2101-01-01'], ['2020-01-01', '2025-01-01']]) {
+      expect((await metricas(desde, hasta)).status).toBe(400);
+    }
+    expect((await metricas('2020-01-01', '2024-12-31')).status).toBe(200);
+    expect((await metricas('2096-01-01', '2100-12-31')).status).toBe(200);
+    for (const ruta of ['/movimientos/', '/pedidos/', '/recepciones/', '/pagos/']) {
+      const r = await e.como.admin('GET', `${ruta}?fecha_after=0001-01-01`);
+      expect([ruta, r.status, Object.keys(r.body)]).toEqual([ruta, 400, ['fecha_after']]);
+      expect((await e.como.admin('GET', `${ruta}?fecha_before=9999-12-31`)).status).toBe(400);
+      // "Hasta el 31-12-2100" llega como el día siguiente.
+      expect((await e.como.admin('GET', `${ruta}?fecha_after=2000-01-01&fecha_before=2101-01-01`)).status).toBe(200);
+    }
+    expect((await e.como.admin('GET', '/movimientos/all-ids/?fecha_after=0001-01-01')).status).toBe(400);
+  });
+
+  it('G11: una dirección principal que cambia de cliente deja a los dos con una sola', async () => {
+    const cliente = (rut: string, direcciones: string[]) =>
+      e.prisma.cliente.create({
+        data: { rut, nombre: rut, direcciones: { create: direcciones.map((direccion, i) => ({ direccion, principal: i === 0 })) } },
+        include: { direcciones: { orderBy: { id: 'asc' } } },
+      });
+    const principales = async (cliente_id: number) =>
+      (await e.prisma.direccion.findMany({ where: { cliente_id, principal: true } })).map((x) => x.direccion);
+    const origen = await cliente('11-1', ['Uno', 'Dos', 'Tres']);
+    const destino = await cliente('12-2', ['Cuatro']);
+    const vacio = await cliente('13-3', []);
+    await e.prisma.direccion.update({ where: { id: origen.direcciones[1].id }, data: { activo: false } });
+    const mover = (direccion: { id: number; direccion: string }, hacia: number, extra: object = {}) =>
+      e.como.vendedor('PUT', `/direcciones/${direccion.id}/`, { cliente: hacia, direccion: direccion.direccion, ...extra });
+
+    const r = await mover(origen.direcciones[0], destino.id);
+    expect([r.status, r.body.principal]).toEqual([200, false]);
+    expect(await principales(destino.id)).toEqual(['Cuatro']);
+    // Pasa a serlo una que se use, antes que una en desuso.
+    expect(await principales(origen.id)).toEqual(['Tres']);
+
+    // La ficha manda `principal: true` porque ahí lo era.
+    expect((await mover(origen.direcciones[2], destino.id, { principal: true })).body.principal).toBe(false);
+    expect(await principales(destino.id)).toEqual(['Cuatro']);
+    expect(await principales(origen.id)).toEqual(['Dos']);
+    // A un cliente sin direcciones llega como principal.
+    expect((await mover(origen.direcciones[1], vacio.id, { principal: false })).body.principal).toBe(true);
+    expect(await principales(origen.id)).toEqual([]);
+  });
+
+  it('G13: el vendedor de un cliente es una cuenta activa que vende', async () => {
+    const crear = (vendedor: number) => e.como.admin('POST', '/clientes/', { rut: '14-4', nombre: 'Con vendedor', vendedor });
+    for (const vendedor of [e.ids.repartidor, 999_999]) {
+      const r = await crear(vendedor);
+      expect([r.status, Object.keys(r.body)]).toEqual([400, ['vendedor']]);
+    }
+    const { body } = await crear(e.ids.vendedor);
+    const editar = (vendedor: number) => e.como.admin('PUT', `/clientes/${body.id}/`, { rut: '14-4', nombre: 'Con vendedor', vendedor });
+    expect((await editar(e.ids.bodega)).status).toBe(400);
+    // El que ya tenía se conserva, aunque su cuenta se haya desactivado.
+    await e.prisma.usuario.update({ where: { id: e.ids.vendedor }, data: { is_active: false } });
+    const igual = await editar(e.ids.vendedor);
+    await e.prisma.usuario.update({ where: { id: e.ids.vendedor }, data: { is_active: true } });
+    expect(igual.status).toBe(200);
+  });
+
+  it('G14: el filtro rechazada trae solo las rechazadas, y no se les genera voucher', async () => {
+    const fila = { fecha: '2026-10-05', monto: 1000 };
+    await importarTransferencias([
+      { ...fila, codigo_transferencia: 'G14-mala', estado: 'Rechazada' },
+      { ...fila, codigo_transferencia: 'G14-buena', estado: 'Ok' },
+      { ...fila, codigo_transferencia: 'G14-sin-estado' },
+    ]);
+    const filtrar = async (estado: string): Promise<string[]> =>
+      (await e.como.finanzas('GET', `/transferencias/?search=G14&estado=${estado}`)).body.results.map((t: { codigo: string }) => t.codigo).sort();
+    expect(await filtrar('rechazada')).toEqual(['G14-mala']);
+    // Los demás filtros dicen lo mismo que muestra la fila.
+    expect(await filtrar('sin_cliente')).toEqual(['G14-buena', 'G14-sin-estado']);
+
+    const { id } = await transferenciaDe('G14-mala');
+    const r = await e.como.finanzas('POST', '/transferencias/bulk-action/', { action: 'generar_voucher', selected_ids: [id] });
+    expect(r.status).toBe(400);
+    expect(await transferenciaDe('G14-mala')).toMatchObject({ voucher_generado: null });
+  });
+
+  describe('G18: probar contraseñas', () => {
+    const entrar = async (ip: string, username: string, password: string) =>
+      (
+        await fetch(`${e.url}/token/`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+          body: JSON.stringify({ username, password }),
+        })
+      ).status;
+
+    it('en ráfaga se revisan cinco, no todas las que alcancen a llegar', async () => {
+      // Cada contraseña revisada deja un aviso, también si al final se respondió 429.
+      const avisos = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const rafaga = () => Promise.all(Array.from({ length: 30 }, () => entrar('10.0.0.1', 'admin', 'mala')));
+      const r = [...(await rafaga()), ...(await rafaga())];
+      const revisadas = avisos.mock.calls.length;
+      avisos.mockRestore();
+      expect(revisadas).toBe(5);
+      expect(r.filter((status) => status === 429)).toHaveLength(55);
+    });
+
+    it('acertar devuelve el intento', async () => {
+      const clave = 'clave-de-prueba';
+      await e.como.admin('POST', '/usuarios/', { username: 'g18', password: clave, rol: 'bodega' });
+      for (let i = 0; i < 7; i++) expect(await entrar('10.0.0.2', 'g18', clave)).toBe(200);
+      for (let i = 0; i < 4; i++) expect(await entrar('10.0.0.2', 'g18', 'mala')).toBe(401);
+      expect(await entrar('10.0.0.2', 'g18', clave)).toBe(200);
+      expect(await entrar('10.0.0.2', 'g18', 'mala')).toBe(401);
+      expect(await entrar('10.0.0.2', 'g18', clave)).toBe(429);
+    });
+
+    it('un usuario o una contraseña enormes se rechazan sin revisarlos', async () => {
+      expect(await entrar('10.0.0.3', 'x'.repeat(151), 'mala')).toBe(400);
+      expect(await entrar('10.0.0.3', 'admin', 'x'.repeat(201))).toBe(400);
+      expect(await entrar('10.0.0.3', 'x'.repeat(150), 'x'.repeat(200))).toBe(401);
+    });
+
+    it('un usuario con saltos de línea no escribe otra línea en el registro', async () => {
+      const avisos = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      await entrar('10.0.0.4', 'ana\r\n[Nest] LOG Entró admin\u2028otra', 'mala');
+      const escrito = avisos.mock.calls.map(([mensaje]) => String(mensaje));
+      avisos.mockRestore();
+      expect(escrito).toHaveLength(1);
+      expect(escrito[0]).toContain('ana');
+      expect(escrito[0]).not.toMatch(/[\r\n\u2028\u2029]/);
+    });
   });
 });

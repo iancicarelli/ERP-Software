@@ -104,7 +104,7 @@ período anterior.
 - **"Hoy" significa hoy en Chile.** Ventas, vencimientos y entregas usan el día local aunque el servidor
   esté en UTC.
 
-El backend tiene 379 tests automáticos: 280 aislados y 99 contra una base PostgreSQL real. Los
+El backend tiene 413 tests automáticos: 285 aislados y 128 contra una base PostgreSQL real. Los
 [diagramas](diagrams/README.md) muestran la arquitectura, los datos, los roles y el ciclo completo.
 
 ## Estado actual y limitaciones

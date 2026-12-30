@@ -1,4 +1,5 @@
 """Estado de un formulario en un diálogo: crear y editar."""
+import re
 from typing import Any, ClassVar, NamedTuple
 
 import reflex as rx
@@ -197,13 +198,7 @@ class Formulario(rx.State, mixin=True):
 def leer_entero(texto: str) -> int | None:
     """"$1.250.000" → 1250000. Los pesos no llevan decimales."""
     limpio = texto.replace("$", "").replace(" ", "")
-    if "," in limpio:
+    # "1.250" son miles; "1.5", ".123" y "--5" no son un entero.
+    if not re.fullmatch(r"-?([0-9]+|[1-9][0-9]{0,2}(\.[0-9]{3})+)", limpio):
         return None
-    partes = limpio.lstrip("-").split(".")
-    # "1.250" son miles; "1.5" no es un entero.
-    if len(partes) > 1 and any(len(p) != 3 for p in partes[1:]):
-        return None
-    numero = "".join(partes)
-    if not numero.isdigit():
-        return None
-    return -int(numero) if limpio.startswith("-") else int(numero)
+    return int(limpio.replace(".", ""))

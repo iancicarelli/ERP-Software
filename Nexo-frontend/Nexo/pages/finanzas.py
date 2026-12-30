@@ -446,6 +446,10 @@ def leer_fecha(texto: str) -> str | None:
     return None
 
 
+# Cinco mil filas caben de sobra. Uno más grande detendría la interfaz de todos mientras se lee.
+MAX_BYTES = 2 * 1024 * 1024
+
+
 def leer_archivo(contenido: bytes, tipo: str) -> tuple[list[dict], list[int], list[Problema]]:
     """CSV con `;` o `,`, en UTF-8 o Latin-1 → filas para la API y problemas."""
     try:
@@ -486,10 +490,10 @@ def leer_archivo(contenido: bytes, tipo: str) -> tuple[list[dict], list[int], li
                 item[clave] = valor
         items.append(item)
         lineas.append(numero)
+        if len(items) > MAX_FILAS:
+            return [], [], [Problema("Archivo", f"Trae más de {miles(MAX_FILAS)} filas, que es el máximo: divídelo.")]
     if not items and not problemas:
         problemas.append(Problema("Archivo", "No trae filas."))
-    if len(items) > MAX_FILAS:
-        problemas.append(Problema("Archivo", f"Trae {miles(len(items))} filas. El máximo es {miles(MAX_FILAS)}: divídelo."))
     return items, lineas, problemas
 
 
@@ -532,6 +536,9 @@ class Importar(Sesion):
         if not archivos:
             return
         self.archivo = archivos[0].filename or "archivo.csv"
+        if (archivos[0].size or 0) > MAX_BYTES:
+            self._mostrar([Problema("Archivo", "Pesa más de 2 MB, que es el máximo: divídelo.")])
+            return
         items, lineas, problemas = leer_archivo(await archivos[0].read(), self.tipo)
         self._mostrar(problemas)
         if not problemas:

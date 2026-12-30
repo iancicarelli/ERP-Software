@@ -5,6 +5,7 @@ import json
 import time
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
+from weakref import WeakValueDictionary
 
 import httpx
 import reflex as rx
@@ -84,7 +85,8 @@ class Sesion(rx.State):
     modo_leido: bool = False
 
     _http: ClassVar[httpx.AsyncClient | None] = None
-    _turno: ClassVar[asyncio.Lock | None] = None
+    # Uno por sesión, no por visitante ni por pestaña. Se borra solo cuando nadie lo usa.
+    _turnos: ClassVar[WeakValueDictionary[str, asyncio.Lock]] = WeakValueDictionary()
 
     # ── Permisos ───────────────────────────────────────────────────────────
 
@@ -127,6 +129,10 @@ class Sesion(rx.State):
     @rx.var
     def reparte(self) -> bool:
         return self.rol == "repartidor"
+
+    def _si_puede(self, ruta: str) -> str:
+        """La ruta, o nada si su rol volvería al Inicio: queda el texto sin enlace."""
+        return ruta if ruta and puede_abrir(ruta.split("?")[0], self.rol) else ""
 
     # ── API ────────────────────────────────────────────────────────────────
 
@@ -194,9 +200,10 @@ class Sesion(rx.State):
         )
 
     async def _renovar(self, usado: str) -> bool:
-        if Sesion._turno is None:
-            Sesion._turno = asyncio.Lock()
-        async with Sesion._turno:
+        # Con un turno para todos, una API lenta con uno haría esperar a los demás.
+        sesion = self._claims(usado).get("sid") or usado
+        turno = Sesion._turnos.setdefault(sesion, asyncio.Lock())
+        async with turno:
             # Otro pedido pudo renovarla mientras este esperaba.
             if self.access_token != usado:
                 return bool(self.access_token)
@@ -309,11 +316,12 @@ class Sesion(rx.State):
         self.entrando = ""
         if r.status_code != 200:
             errores = leer_errores(r.json())
-            self.error_entrada = (
-                "Escribe tu usuario y tu contraseña."
-                if r.status_code == 400
-                else errores.get("detail", "No se pudo entrar.")
-            )
+            if r.status_code != 400:
+                self.error_entrada = errores.get("detail", "No se pudo entrar.")
+            elif all(cuerpo.values()):
+                self.error_entrada = "El usuario o la contraseña son demasiado largos."
+            else:
+                self.error_entrada = "Escribe tu usuario y tu contraseña."
             return
         self.access_token = r.json()["access"]
         self.refresh_token = r.json()["refresh"]

@@ -29,11 +29,14 @@ export class AuthController {
   @Post()
   @HttpCode(HttpStatus.OK)
   async login(@Body() dto: TokenObtainDto, @Ip() ip: string): Promise<TokenPair> {
-    this.limites.comprobarLogin(ip);
+    // Antes de mirar la contraseña: si no, una ráfaga entera alcanza a pasar.
+    this.limites.contarIntento(ip);
     try {
-      return await this.auth.login(dto.username, dto.password);
+      const tokens = await this.auth.login(dto.username, dto.password);
+      this.limites.devolverIntento(ip);
+      return tokens;
     } catch (error) {
-      if (error instanceof UnauthorizedException) this.limites.anotarFallo(ip);
+      if (!(error instanceof UnauthorizedException)) this.limites.devolverIntento(ip);
       throw error;
     }
   }

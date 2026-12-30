@@ -19,13 +19,20 @@ describe('LimitesService', () => {
   });
 
   it('cinco contraseñas equivocadas bloquean quince minutos', () => {
-    for (let i = 0; i < 5; i++) {
-      limites.comprobarLogin('a');
-      limites.anotarFallo('a');
-    }
-    expect(() => limites.comprobarLogin('a')).toThrow(/15 minutos/);
+    for (let i = 0; i < 5; i++) limites.contarIntento('a');
+    expect(() => limites.contarIntento('a')).toThrow(/15 minutos/);
     jest.advanceTimersByTime(15 * 60_000);
-    expect(() => limites.comprobarLogin('a')).not.toThrow();
+    expect(() => limites.contarIntento('a')).not.toThrow();
+  });
+
+  it('un intento devuelto no cuenta, y no quedan usos a favor', () => {
+    for (let i = 0; i < 20; i++) {
+      limites.contarIntento('a');
+      limites.devolverIntento('a');
+    }
+    limites.devolverIntento('a');
+    for (let i = 0; i < 5; i++) limites.contarIntento('a');
+    expect(() => limites.contarIntento('a')).toThrow();
   });
 
   it('muchas IP distintas no hacen crecer la memoria sin fin', () => {

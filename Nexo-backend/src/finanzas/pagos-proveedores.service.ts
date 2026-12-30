@@ -101,7 +101,9 @@ export class PagosProveedoresService {
       const pago = await tx.pagoProveedor.findUnique({ where: { id } });
       if (!pago) throw new NotFoundException('No encontrado.');
       await tx.$queryRaw`SELECT id FROM compras WHERE id = ${pago.compra_id} FOR UPDATE`;
-      await tx.pagoProveedor.delete({ where: { id } });
+      // Mientras esperaba, otra persona pudo borrarlo.
+      const { count } = await tx.pagoProveedor.deleteMany({ where: { id } });
+      if (count === 0) throw new NotFoundException('No encontrado.');
       await recalcularCompra(tx, pago.compra_id);
     });
   }

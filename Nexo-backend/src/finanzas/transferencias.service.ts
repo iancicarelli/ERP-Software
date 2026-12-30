@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { AuthenticatedUser } from '../auth';
@@ -19,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { asociarCobro, estadoDeCobro, filtroEstadoDeCobro, sugerirPedidos } from './asociar';
 import { AsociarDto } from './cobro.dto';
 import { LIMITE_IMPORTACION } from './pagos.service';
-import { recalcularPedido } from './saldos';
+import { bloquearPedidos, estadoDelBanco, RECHAZADA, recalcularPedido, TRANSFERENCIA_VALIDA } from './saldos';
 import { respuestaEliminar, respuestaGenerar, simularVoucher } from './voucher';
 
 const INCLUDE = {
@@ -55,7 +55,15 @@ export class TransferenciasService {
           fields: ['nombre', 'codigo_transferencia', 'cliente.nombre'],
           rutFields: ['rut_transferencia', 'cliente.rut'],
         },
-        estado: filtroEstadoDeCobro,
+        // Igual que el estado de la fila: una rechazada no está en los otros.
+        estado: {
+          ...filtroEstadoDeCobro,
+          apply: (valor) => {
+            if (valor === 'rechazada') return { estado: RECHAZADA };
+            const estado = filtroEstadoDeCobro.apply(valor);
+            return estado && { AND: [estado, TRANSFERENCIA_VALIDA] };
+          },
+        },
         estado_banco: { type: 'exact', field: 'estado' },
         banco: { type: 'exact', field: 'banco_origen' },
         fecha: { type: 'daterange', field: 'fecha' },
@@ -125,10 +133,13 @@ export class TransferenciasService {
         (ruts) => tx.cliente.findMany({ where: { rut: { in: ruts } }, select: { id: true, rut: true } }),
         items.map(rutDe),
       );
+      // Bloqueadas antes de leerlas: a la vez, alguien puede estar asociándolas.
+      const codigos = items.map((i) => i.codigo_transferencia);
+      await tx.$queryRaw`SELECT id FROM transferencias WHERE codigo_transferencia = ANY(${codigos}) ORDER BY id FOR UPDATE`;
       const previas = new Map(
         (
           await tx.transferencia.findMany({
-            where: { codigo_transferencia: { in: items.map((i) => i.codigo_transferencia) } },
+            where: { codigo_transferencia: { in: codigos } },
           })
         ).map((fila) => [fila.codigo_transferencia, fila]),
       );
@@ -153,7 +164,7 @@ export class TransferenciasService {
           nombre: texto(item.nombre),
           banco_origen: texto(item.banco_origen),
           cuenta_destino: texto(item.cuenta_destino),
-          estado: texto(item.estado),
+          estado: estadoDelBanco(item.estado),
         };
         await tx.transferencia.upsert({
           where: { codigo_transferencia },
@@ -161,6 +172,7 @@ export class TransferenciasService {
           update: datos,
         });
       }
+      await bloquearPedidos(tx, pedidos);
       for (const id of pedidos) await recalcularPedido(tx, id);
 
       return { recibidos: recibidas.length, creados: items.length - actualizados, actualizados, sin_cliente };
@@ -170,6 +182,9 @@ export class TransferenciasService {
   async generarVoucher(id: number) {
     const transferencia = await this.prisma.transferencia.findUnique({ where: { id } });
     if (!transferencia) throw new NotFoundException('No encontrado.');
+    if (transferencia.estado === RECHAZADA) {
+      throw new BadRequestException({ detail: 'El banco rechazó esta transferencia: no lleva voucher.' });
+    }
     const voucher = simularVoucher(transferencia);
     const yaExistia = transferencia.voucher_generado === voucher.folio;
     if (!yaExistia) {
@@ -185,5 +200,3 @@ export class TransferenciasService {
     return respuestaEliminar(transferencia.voucher_generado);
   }
 }
-
-const RECHAZADA = 'Rechazada';

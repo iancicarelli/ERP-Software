@@ -167,6 +167,7 @@ class Listado(rx.State, mixin=True):
             visibles = [celdas[c.clave] for c in columnas]
             for celda, columna in zip(visibles, columnas):
                 celda.der = columna.der
+                celda.ruta = self._si_puede(celda.ruta)
             nombre = next(iter(celdas.values()))
             filas.append(Fila(d["id"], nombre.p, visibles))
         self.filas = filas

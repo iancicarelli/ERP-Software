@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 
-import { AuthenticatedUser, BODEGA, CurrentUser, FINANZAS, Roles } from '../auth';
+import { AuthenticatedUser, BODEGA, CurrentUser, FINANZAS, Roles, veCostos } from '../auth';
 import {
   accionNoSoportada,
   BulkActionDto,
@@ -30,6 +30,10 @@ import { AccionCompraDto, CompraWriteDto, RecepcionDto } from './compra.dto';
 import { COLUMNAS_COMPRAS, ComprasService } from './compras.service';
 import { listadoDeRecepciones } from './recepciones';
 
+/** Quien no ve costos tampoco puede averiguar, filtrando, qué compras se deben. */
+const filtrosDe = (query: RawQuery, usuario: AuthenticatedUser): RawQuery =>
+  veCostos(usuario) ? query : { ...query, por_pagar: undefined };
+
 /** `/api/compras/`: borrador, enviada, recibida en parte, recibida o anulada. */
 @Roles('admin', 'bodega', 'finanzas')
 @Controller('compras')
@@ -42,12 +46,12 @@ export class ComprasController {
     @Pagination() pagina: PaginationParams,
     @CurrentUser() usuario: AuthenticatedUser,
   ) {
-    return this.compras.listado.pagina(query, pagina, usuario);
+    return this.compras.listado.pagina(filtrosDe(query, usuario), pagina, usuario);
   }
 
   @Get('all-ids')
-  ids(@Query() query: RawQuery) {
-    return this.compras.listado.ids(query);
+  ids(@Query() query: RawQuery, @CurrentUser() usuario: AuthenticatedUser) {
+    return this.compras.listado.ids(filtrosDe(query, usuario));
   }
 
   @Roles(...FINANZAS)

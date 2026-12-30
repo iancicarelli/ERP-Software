@@ -282,5 +282,5 @@ antes en tu computador, con HTTPS, sigue la primera línea de [`deploy/local/com
 y usa `URL_PUBLICA=https://localhost`.
 
 Ese `.env.example` publica la demo, con el pago en línea de prueba activado. Para una empresa cambia dos líneas antes
-del primer arranque: `AUTH_MODE=strict` y `WEBPAY_AMBIENTE=apagado`. En modo de prueba, sus pedidos quedarían
-pagados sin que entre dinero.
+del primer arranque: `AUTH_MODE=strict` y `WEBPAY_AMBIENTE=apagado`. Con `strict` y el modo de
+prueba no arranca, porque sus pedidos quedarían pagados sin que entre dinero.

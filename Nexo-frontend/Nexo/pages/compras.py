@@ -222,7 +222,7 @@ class FichaCompra(Ficha, Sesion):
                 x["id"],
                 "",
                 [
-                    texto(x["producto_str"], x["codigo"], f"/productos/{x['producto']}" if self.rol != "finanzas" else ""),
+                    texto(x["producto_str"], x["codigo"], self._si_puede(f"/productos/{x['producto']}")),
                     cantidad(x["cantidad"], UNIDAD[x["unidad"]]),
                     avance(x["recibido"], x["cantidad"]),
                     *((monto(x["costo"]), monto(x["subtotal"])) if costos else ()),

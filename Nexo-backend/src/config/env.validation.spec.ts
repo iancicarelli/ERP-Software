@@ -38,4 +38,15 @@ describe('configuración de Webpay', () => {
     expect(falla({ URL_PUBLICA: 'http://nexo.example.com' })).toMatch(/URL_PUBLICA/);
     expect(falla({ AUTH_MODE: 'demo' })).toMatch(/demo/);
   });
+
+  it('G20: una empresa en producción no arranca con el Webpay de pruebas', () => {
+    const extra = { WEBPAY_AMBIENTE: 'integracion', URL_PUBLICA: 'https://nexo.example.com', NODE_ENV: 'production' };
+    for (const modo of [{}, { AUTH_MODE: 'strict' }] as Record<string, string>[]) {
+      expect(validar({ ...extra, ...modo }).error?.message).toMatch(/WEBPAY_AMBIENTE=integracion.*sin que entre dinero/);
+    }
+    expect(validar({ ...extra, AUTH_MODE: 'demo' }).error).toBeUndefined();
+    expect(validar({ ...extra, AUTH_MODE: 'strict', NODE_ENV: 'development' }).error).toBeUndefined();
+    expect(validar({ ...extra, WEBPAY_AMBIENTE: 'apagado' }).error).toBeUndefined();
+    expect(validar({ ...PRODUCCION, NODE_ENV: 'production' }).error).toBeUndefined();
+  });
 });
