@@ -43,7 +43,8 @@ cada transferencia. Cargar dos veces lo mismo no duplica.
 
 **Pagar un pedido en línea, en modo de prueba.** Desde el pedido se copia un enlace; el cliente lo abre sin
 cuenta y paga con Webpay, y el saldo se actualiza solo. Usa el ambiente de pruebas de Transbank: **no cobra
-dinero real**. Viene apagado y se activa en la configuración.
+dinero real**. Viene activado en la configuración de la demo para publicar ([`deploy/`](deploy)) y apagado al
+levantar Nexo en tu computador.
 
 **Ver cómo va el negocio.** Ventas, ganancia, productos, bodega, entregas y deuda, comparados con el
 período anterior.
@@ -125,3 +126,8 @@ El ciclo completo funciona de punta a punta. Conviene saber:
 ## Cómo probarlo
 
 Necesitas Docker. Las [instrucciones](instructions.md) explican cada paso, con el resultado esperado.
+
+## Licencia
+
+Todos los derechos reservados. El código se puede leer, y levantar en un computador propio solo para evaluarlo.
+Cualquier otro uso necesita permiso escrito. El detalle está en [`LICENSE`](LICENSE).

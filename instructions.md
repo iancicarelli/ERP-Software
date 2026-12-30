@@ -2,6 +2,8 @@
 
 Guía paso a paso para tener Nexo funcionando en tu computador. Cada paso dice qué deberías ver.
 
+Se permite levantarlo solo para evaluarlo; cualquier otro uso necesita permiso escrito. Ver la [licencia](LICENSE).
+
 Las claves que aparecen aquí son solo para desarrollo local. No sirven para un servidor real.
 
 - [Requisitos](#requisitos)
@@ -27,12 +29,11 @@ No hace falta instalar Node, Python ni PostgreSQL: van dentro de los contenedore
 1. **Clonar el repositorio.**
 
    ```bash
-   git clone -b develop https://github.com/iancicarelli/ERP-Software.git
+   git clone https://github.com/iancicarelli/ERP-Software.git
    cd ERP-Software
    ```
 
-   Resultado: una carpeta con `Nexo-backend/`, `Nexo-frontend/` y `docker-compose.yml`. Se usa la
-   rama `develop` porque `main` todavía no incluye el backend.
+   Resultado: una carpeta con `Nexo-backend/`, `Nexo-frontend/` y `docker-compose.yml`.
 
 2. **Crear el archivo de configuración.**
 
@@ -88,8 +89,11 @@ nombre: `COMPOSE_PROJECT_NAME=mi-empresa` en su `.env`.
 
 ## Probar el pago en línea
 
-Usa el ambiente de pruebas de Transbank: el formulario es el real y **no se cobra dinero**. Viene apagado.
-Necesita internet, pero no una cuenta ni claves.
+Usa el ambiente de pruebas de Transbank: el formulario es el real y **no se cobra dinero**. Necesita
+internet, pero no una cuenta ni claves.
+
+En tu computador viene apagado y se activa con el paso 1. En la configuración para
+[publicar la demo](#publicar-en-un-servidor) ya viene activado.
 
 1. **Activarlo.** En el `.env`, cambia esta línea y vuelve a levantar:
 
@@ -274,4 +278,9 @@ En modo strict, las demás cuentas las crea el administrador en **Usuarios**, de
 
 La carpeta [`deploy/`](deploy) tiene lo necesario para un servidor que ya use Caddy: `compose.yml`, sin
 puertos abiertos; `nexo.caddy`, con el sitio; y `.env.example`, con las claves por completar. Para probarlo
-antes en tu computador, con HTTPS, sigue la primera línea de [`deploy/local/compose.yml`](deploy/local/compose.yml).
+antes en tu computador, con HTTPS, sigue la primera línea de [`deploy/local/compose.yml`](deploy/local/compose.yml)
+y usa `URL_PUBLICA=https://localhost`.
+
+Ese `.env.example` publica la demo, con el pago en línea de prueba activado. Para una empresa cambia dos líneas antes
+del primer arranque: `AUTH_MODE=strict` y `WEBPAY_AMBIENTE=apagado`. En modo de prueba, sus pedidos quedarían
+pagados sin que entre dinero.

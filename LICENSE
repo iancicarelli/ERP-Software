@@ -1,0 +1,29 @@
+Copyright (c) 2026 Ian Cicarelli. Todos los derechos reservados.
+
+El código de Nexo se publica como portafolio, para que se pueda leer. No es
+código abierto.
+
+Qué se puede hacer
+
+- Leerlo en GitHub.
+- Descargarlo y levantarlo en un computador propio, solo para evaluarlo.
+- Lo que los Términos de Servicio de GitHub permiten a cualquier persona en un
+  repositorio público: verlo y bifurcarlo ("fork") dentro de GitHub.
+
+Qué no se puede hacer sin permiso escrito de Ian Cicarelli
+
+Fuera de lo anterior, no se puede usar, copiar, modificar, distribuir ni ofrecer
+como servicio, completo o en parte. Evaluarlo no incluye usarlo en la operación
+de una empresa.
+
+Material de otros autores
+
+Esta licencia no cubre lo que pertenece a terceros. Las fuentes y los iconos de
+`Nexo-frontend/assets/` conservan sus propias licencias, incluidas junto a los
+archivos. Las dependencias que se instalan conservan las suyas.
+
+Sin garantías
+
+El código se entrega tal como está, sin garantías de ningún tipo. En la medida
+en que la ley lo permita, su autor no responde por los daños que resulten de
+usarlo.

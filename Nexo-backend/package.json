@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "description": "Backend de Nexo ERP",
   "private": true,
+  "license": "UNLICENSED",
   "scripts": {
     "build": "nest build && tsc -p prisma/tsconfig.build.json",
     "start": "node dist/main.js",
